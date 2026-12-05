@@ -105,9 +105,11 @@ export function transition(gsap, player, theme) {
 // ---------- shared moves ----------
 
 function helpers(gsap, tl, restores) {
+  // 165%, not the Short's 118%: our masks pad .1em below for descenders, and display type with
+  // line-height < 1 overhangs its box, so 118% still left the tops of letters peeking out.
   const rise = (targets, at, stagger = 0.07, duration = 0.62) => {
     if (targets && (targets.length ?? 1)) {
-      tl.fromTo(targets, { yPercent: 118, rotation: 4 },
+      tl.fromTo(targets, { yPercent: 165, rotation: 4 },
         { yPercent: 0, rotation: 0, duration, stagger, ease: "power4.out", clearProps: "transform" }, at);
     }
   };
