@@ -24,3 +24,15 @@ See `fixtures/*.json` for real examples.
 | `personality {name, why}` | Night Owl SRE / Delegator / Weekend Warrior / Nine-to-Fiver / Tinkerer | listening personality |
 
 Nullable: `you.name`, `night_owl.latest`, `peak`, `peak_hour`, `busiest_month` (empty year).
+
+## Optional `ai` block
+
+Present only when the worker has an LLM key configured and the call succeeded. Every string is
+model output from stranger-supplied data: render as text only (never innerHTML), and fall back to
+the deterministic fields when a key is missing.
+
+| Field | Meaning |
+|---|---|
+| `ai.persona {name, why}` | replaces `personality` on the persona card when present |
+| `ai.lines.{total, top_artist, genres, on_repeat, bot_favourite, apps, night_owl, peak, summary}` | one caption per card, each ≤ 140 chars, any may be missing |
+| `ai.genres {raw: friendly}` | display names for `top_genres[].name` |

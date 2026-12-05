@@ -1,0 +1,39 @@
+# Local stack: docker compose up --build --scale worker=3
+# then open http://localhost:8080 (web) or curl http://localhost:8000/api/wrapped
+services:
+  rabbitmq:
+    image: rabbitmq:4.2-management-alpine
+    ports: ["15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 20
+  cache:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.36.0
+    ulimits: {memlock: -1}
+  api:
+    build: {context: ., target: api}
+    environment:
+      AMQP_URL: amqp://guest:guest@rabbitmq:5672/
+      REDIS_URL: redis://cache:6379/0
+      CLIENT_IP_HEADER: x-forwarded-for
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    ports: ["8000:8000"]
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      cache: {condition: service_started}
+  worker:
+    build: {context: ., target: worker}
+    environment:
+      AMQP_URL: amqp://guest:guest@rabbitmq:5672/
+      REDIS_URL: redis://cache:6379/0
+    tmpfs: ["/scratch:size=2g,uid=65532"]
+    read_only: true
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+      cache: {condition: service_started}
+  web:
+    build: {context: web}
+    ports: ["8080:8080"]
+    depends_on: [api]
+    profiles: [web]  # enabled once web/ lands: docker compose --profile web up
