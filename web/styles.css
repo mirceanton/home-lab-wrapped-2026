@@ -920,3 +920,13 @@ input[aria-invalid="true"] { border-color: #ff86ad; }
 }
 .chip:hover { background: #ffffff1f; color: var(--paper); }
 @media (min-width: 1000px) and (min-height: 600px) { .demo-chips { margin-top: 14px; } }
+
+/* Motion helpers (see motion.js) */
+.card h2 .word { display: inline-block; }
+.theme-wipe {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.story-art i { will-change: transform; }

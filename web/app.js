@@ -1,4 +1,5 @@
 import { buildCards, element, label } from "./cards.js";
+import { animateCard, iris } from "./motion.js";
 
 const DEFAULT_YEAR = 2026;
 const POLL_DELAY = 2_000;
@@ -294,24 +295,14 @@ function schedule() {
   }
 }
 
-function animateCard(card) {
-  const gsap = window.gsap;
-  if (!gsap || motion.matches) return;
-  entrance = gsap.context(() => {
-    gsap.fromTo(card.node.children,
-      { opacity: 0, y: 15 },
-      { opacity: 1, y: 0, duration: .4, stagger: .045, ease: "power3.out", clearProps: "transform,opacity" });
-    const bars = card.node.querySelectorAll(".chart-bars span");
-    if (bars.length) {
-      gsap.fromTo(bars, { scaleY: 0 },
-        { scaleY: 1, duration: .4, stagger: .015, ease: "power2.out", clearProps: "transform" });
-    }
-  }, card.node);
-}
-
 function showCard(target) {
   entrance?.revert();
   entrance = undefined;
+  const gsap = window.gsap;
+  const animated = Boolean(gsap) && !motion.matches;
+  const direction = target < index ? -1 : 1;
+  const wipe = animated && player.dataset.theme && player.dataset.theme !== cards[target].theme
+    ? iris(gsap, player, direction) : null;
   index = target;
   elapsed = 0;
   const card = cards[index];
@@ -336,7 +327,8 @@ function showCard(target) {
     segment.style.transform = `scaleX(${position < index || last ? 1 : 0})`;
   });
   updateAutoplay();
-  if (!last) animateCard(card);
+  wipe?.();
+  if (animated && !last) entrance = animateCard(gsap, card, player, direction);
   schedule();
 }
 
