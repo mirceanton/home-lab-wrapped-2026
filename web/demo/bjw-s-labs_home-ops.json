@@ -1,0 +1,259 @@
+{
+  "schema": 1,
+  "repo": "bjw-s-labs/home-ops",
+  "year": 2026,
+  "generated_at": "2026-12-05T00:07:44+00:00",
+  "totals": {
+    "commits": 3464,
+    "bot_commits": 2773,
+    "human_commits": 691,
+    "bot_share": 80,
+    "authors": 8
+  },
+  "you": {
+    "name": "Bernd Schorgers",
+    "commits": 664,
+    "active_days": 194,
+    "longest_streak": 17
+  },
+  "top_artists": [
+    {
+      "name": "renovate[bot]",
+      "commits": 2155,
+      "bot": true
+    },
+    {
+      "name": "Bernd Schorgers",
+      "commits": 664,
+      "bot": false
+    },
+    {
+      "name": "lab-assistant[bot]",
+      "commits": 618,
+      "bot": true
+    },
+    {
+      "name": "agent-smith",
+      "commits": 23,
+      "bot": false
+    },
+    {
+      "name": "bjw-s",
+      "commits": 1,
+      "bot": false
+    }
+  ],
+  "top_artist_is_bot": true,
+  "top_genres": [
+    {
+      "name": "selfhosted",
+      "commits": 256
+    },
+    {
+      "name": "downloads",
+      "commits": 186
+    },
+    {
+      "name": "media",
+      "commits": 114
+    },
+    {
+      "name": "observability",
+      "commits": 95
+    },
+    {
+      "name": "dev",
+      "commits": 77
+    }
+  ],
+  "on_repeat": [
+    {
+      "app": "forgejo",
+      "commits": 76
+    },
+    {
+      "app": "karakeep",
+      "commits": 24
+    },
+    {
+      "app": "manyfold",
+      "commits": 24
+    },
+    {
+      "app": "bambuddy",
+      "commits": 24
+    },
+    {
+      "app": "paperless",
+      "commits": 23
+    },
+    {
+      "app": "envoy-gateway",
+      "commits": 23
+    }
+  ],
+  "most_bumped": [
+    {
+      "app": "renovate-operator",
+      "commits": 182
+    },
+    {
+      "app": "kube-prometheus-stack",
+      "commits": 172
+    },
+    {
+      "app": "searxng",
+      "commits": 109
+    },
+    {
+      "app": "forgejo",
+      "commits": 108
+    },
+    {
+      "app": "karakeep",
+      "commits": 70
+    }
+  ],
+  "top_deps": [
+    {
+      "name": "kube-prometheus-stack",
+      "updates": 150
+    },
+    {
+      "name": "renovate-operator",
+      "updates": 126
+    },
+    {
+      "name": "searxng",
+      "updates": 104
+    },
+    {
+      "name": "doco-cd",
+      "updates": 89
+    },
+    {
+      "name": "forgejo-runner",
+      "updates": 71
+    }
+  ],
+  "apps": {
+    "start": 76,
+    "end": 89,
+    "survivors": 48,
+    "new": 41,
+    "removed": 28,
+    "rebuilt": false,
+    "new_sample": [
+      "agentgateway",
+      "bambuddy",
+      "bonob",
+      "bookboss",
+      "cert-manager-webhook-ovh",
+      "chaski",
+      "cliproxyapi",
+      "cloudnative-pg",
+      "collector",
+      "flux-mcp",
+      "forgejo",
+      "forgejo-runner",
+      "gatus",
+      "grafana-mcp",
+      "grafana-operator",
+      "gvisor",
+      "hermes",
+      "home-assistant-mcp",
+      "jellyfin",
+      "kanidm-operator",
+      "kguardian",
+      "konflate",
+      "kopiur",
+      "kritika"
+    ],
+    "removed_sample": [
+      "actions-runner-controller",
+      "argus",
+      "arrem-sync",
+      "bichon",
+      "cloudflare",
+      "cloudflared",
+      "cross-seed",
+      "emby",
+      "esphome",
+      "fluent-bit",
+      "freshrss",
+      "grafana",
+      "headlamp",
+      "keda",
+      "ksgate",
+      "mailbackup",
+      "mumc",
+      "opencloud",
+      "openebs",
+      "publish-k8s-schemas",
+      "rook-ceph",
+      "spegel",
+      "spoolman",
+      "tqm"
+    ]
+  },
+  "night_owl": {
+    "commits": 0,
+    "pct": 0,
+    "latest": null
+  },
+  "peak": {
+    "day": "Tuesday",
+    "hour": 11,
+    "commits": 16
+  },
+  "peak_hour": 9,
+  "busiest_month": {
+    "month": "April",
+    "commits": 111
+  },
+  "months": [
+    35,
+    76,
+    72,
+    111,
+    87,
+    46,
+    59,
+    56,
+    39,
+    58,
+    25,
+    0
+  ],
+  "hours": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    2,
+    0,
+    31,
+    45,
+    78,
+    55,
+    58,
+    29,
+    54,
+    52,
+    60,
+    39,
+    10,
+    14,
+    48,
+    43,
+    34,
+    12,
+    0
+  ],
+  "weekend_pct": 16,
+  "personality": {
+    "name": "The Delegator",
+    "why": "Bots wrote 80% of the history. You just approve PRs"
+  }
+}

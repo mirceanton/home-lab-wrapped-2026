@@ -1,0 +1,401 @@
+import { buildCards, element, label } from "./cards.js";
+
+const DEFAULT_YEAR = 2026;
+const POLL_DELAY = 2_000;
+const POLL_TIMEOUT = 5 * 60_000;
+const CARD_DURATION = 5_000;
+const API = "/api/wrapped";
+const LOADING_STEPS = new Map([
+  ["cloning", "Cloning your history…"],
+  ["crunching", "Counting every bot play…"],
+  ["writing", "Pressing the vinyl…"],
+  ["retrying", "Hiccup, trying again…"],
+]);
+
+const byId = (id) => document.getElementById(id);
+const landing = byId("landing");
+const loading = byId("loading");
+const player = byId("player");
+const form = byId("repo-form");
+const repoInput = byId("repo");
+const yearInput = byId("year");
+const formError = byId("form-error");
+const loadingTitle = byId("loading-title");
+const loadingStatus = byId("loading-status");
+const scene = byId("scene");
+const sceneStatus = byId("scene-status");
+const previous = byId("previous");
+const next = byId("next");
+const autoplay = byId("autoplay");
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+
+let activeRequest;
+let cards = [];
+let segments = [];
+let index = 0;
+let paused = motion.matches;
+let elapsed = 0;
+let previousTick;
+let frame;
+let entrance;
+
+function show(panel) {
+  for (const section of [landing, loading, player]) section.hidden = section !== panel;
+}
+
+function formMessage(message, invalid = false) {
+  formError.textContent = message;
+  if (invalid) {
+    repoInput.setAttribute("aria-invalid", "true");
+    repoInput.setAttribute("aria-describedby", "form-error");
+  } else {
+    repoInput.removeAttribute("aria-invalid");
+    repoInput.removeAttribute("aria-describedby");
+  }
+}
+
+function normalizeRepo(value) {
+  let slug = value.trim();
+  if (/^(?:www\.)?github\.com\//i.test(slug)) slug = `https://${slug}`;
+  if (/^https?:\/\//i.test(slug)) {
+    if (!URL.canParse(slug)) return null;
+    const url = new URL(slug);
+    if (!/^(www\.)?github\.com$/.test(url.hostname) || url.username || url.password || url.port) {
+      return null;
+    }
+    slug = url.pathname.slice(1);
+  }
+  slug = slug.replace(/\/$/, "").replace(/\.git$/i, "");
+  const match = /^([a-z\d][a-z\d-]{0,38})\/([a-z\d_.-]{1,100})$/i.exec(slug);
+  if (!match || match[2] === "." || match[2] === "..") return null;
+  return slug;
+}
+
+function parseYear(value) {
+  return /^[1-9]\d{3}$/.test(String(value)) ? Number(value) : null;
+}
+
+function selectYear(year) {
+  if (!Array.from(yearInput.options).some((option) => Number(option.value) === year)) {
+    const option = element("option", "", year);
+    option.value = year;
+    yearInput.prepend(option);
+  }
+  yearInput.value = year;
+}
+
+for (let year = Math.max(DEFAULT_YEAR, new Date().getFullYear()); year >= 2005; year--) {
+  const option = element("option", "", year);
+  option.value = year;
+  yearInput.append(option);
+}
+selectYear(DEFAULT_YEAR);
+
+function detail(body) {
+  if (Array.isArray(body?.detail)) {
+    return body.detail.map((item) => label(item?.msg)).filter(Boolean).join(" ");
+  }
+  return label(body?.detail) || label(body?.error);
+}
+
+async function requestJSON(url, options = {}) {
+  let response;
+  try {
+    response = await fetch(url, { cache: "no-store", ...options });
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error("Couldn’t connect. Check your connection and try again.");
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(detail(body) || `The server returned HTTP ${response.status}. Try again.`);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new Error("The server returned an unreadable Wrapped.");
+  }
+  return body;
+}
+
+function waitForPoll(signal) {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", cancel);
+      resolve();
+    }, POLL_DELAY);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener("abort", cancel, { once: true });
+  });
+}
+
+function updateLoading(body) {
+  const title = LOADING_STEPS.get(body.step)
+    ?? (body.status === "queued" ? "Waiting for a worker…" : "Digging through commits…");
+  if (loadingTitle.textContent !== title) loadingTitle.textContent = title;
+  const { position } = body;
+  const message = Number.isSafeInteger(position) && position >= 0 ? `You're #${position} in the queue` : "";
+  if (loadingStatus.textContent !== message) loadingStatus.textContent = message;
+}
+
+async function fetchWrapped(repo, year, signal) {
+  const submit = () => requestJSON(API, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ repo, year }),
+    signal,
+  });
+  let body = await submit();
+  let resubmitted = false;
+  while (true) {
+    signal.throwIfAborted();
+    if (body.status === "failed") throw new Error(label(body.error) || "This Wrapped couldn’t be built.");
+    if (body.status === "done") {
+      const report = body.result;
+      if (!report || typeof report !== "object" || Array.isArray(report)) {
+        throw new Error("The server returned an unreadable Wrapped.");
+      }
+      return report;
+    }
+    repo = normalizeRepo(label(body.repo)) || repo;
+    year = parseYear(body.year) || year;
+    if (body.status === "unknown") {
+      if (resubmitted) throw new Error("We couldn’t find your Wrapped. Start it again in a moment.");
+      resubmitted = true;
+      updateLoading({ status: "queued", step: "retrying" });
+      body = await submit();
+      continue;
+    }
+    if (body.status !== "queued" && body.status !== "running") {
+      throw new Error(detail(body) || "The server returned an unexpected Wrapped status.");
+    }
+    updateLoading(body);
+    await waitForPoll(signal);
+    const path = repo.split("/").map(encodeURIComponent).join("/");
+    body = await requestJSON(`${API}/${path}?year=${year}`, { signal });
+  }
+}
+
+async function start({ rawRepo, rawYear = DEFAULT_YEAR, demo }) {
+  activeRequest?.abort();
+  activeRequest = null;
+  formMessage("");
+
+  let repo;
+  let year;
+  if (demo !== undefined) {
+    if (!/^[\w.-]{1,150}$/.test(demo)) {
+      formMessage("Choose a valid demo.");
+      return;
+    }
+  } else {
+    repoInput.value = rawRepo;
+    repo = normalizeRepo(rawRepo);
+    if (!repo) {
+      formMessage("Enter a public GitHub repository URL or owner/name.", true);
+      repoInput.focus();
+      return;
+    }
+    year = parseYear(rawYear);
+    if (!year) {
+      formMessage("Choose a four-digit year.");
+      yearInput.focus();
+      return;
+    }
+    selectYear(year);
+  }
+
+  const request = new AbortController();
+  const { signal } = request;
+  activeRequest = request;
+  loadingTitle.textContent = demo === undefined ? "Cloning your history…" : "Loading the demo…";
+  loadingStatus.textContent = "";
+  show(loading);
+  loadingTitle.focus();
+
+  const timeout = demo === undefined ? setTimeout(() => {
+    request.abort(new Error("Your Wrapped is taking longer than five minutes. Try again in a moment."));
+  }, POLL_TIMEOUT) : undefined;
+
+  try {
+    let report;
+    if (demo === undefined) {
+      report = await fetchWrapped(repo, year, signal);
+    } else {
+      try {
+        report = await requestJSON(`./demo/${encodeURIComponent(demo)}.json`, { signal });
+      } catch (error) {
+        if (error.name === "AbortError") throw error;
+        throw new Error("Couldn’t load that demo.");
+      }
+    }
+    signal.throwIfAborted();
+
+    const identity = {
+      repo: normalizeRepo(label(report.repo)) || repo,
+      year: parseYear(report.year) || year,
+    };
+    if (!identity.repo || !identity.year) throw new Error("This Wrapped is missing its repository or year.");
+    play(report, identity);
+  } catch (error) {
+    if (activeRequest !== request) return;
+    show(landing);
+    formMessage((signal.aborted ? signal.reason : error).message || "Something went wrong. Try again.");
+    repoInput.focus();
+  } finally {
+    clearTimeout(timeout);
+    if (activeRequest === request) activeRequest = null;
+  }
+}
+
+function stopTicking() {
+  cancelAnimationFrame(frame);
+  frame = undefined;
+  previousTick = undefined;
+}
+
+function updateAutoplay() {
+  const last = index === cards.length - 1;
+  autoplay.hidden = last;
+  autoplay.setAttribute("aria-label", paused ? "Resume autoplay" : "Pause autoplay");
+  autoplay.firstElementChild.className = `icon ${paused ? "icon-play" : "icon-pause"}`;
+}
+
+function tick(timestamp) {
+  if (previousTick !== undefined) elapsed += timestamp - previousTick;
+  previousTick = timestamp;
+  if (!motion.matches) segments[index].style.transform = `scaleX(${Math.min(1, elapsed / CARD_DURATION)})`;
+  if (elapsed >= CARD_DURATION) {
+    showCard(index + 1);
+  } else {
+    frame = requestAnimationFrame(tick);
+  }
+}
+
+function schedule() {
+  stopTicking();
+  if (!player.hidden && !paused && !document.hidden && index < cards.length - 1) {
+    frame = requestAnimationFrame(tick);
+  }
+}
+
+function animateCard(card) {
+  const gsap = window.gsap;
+  if (!gsap || motion.matches) return;
+  entrance = gsap.context(() => {
+    gsap.fromTo(card.node.children,
+      { opacity: 0, y: 15 },
+      { opacity: 1, y: 0, duration: .4, stagger: .045, ease: "power3.out", clearProps: "transform,opacity" });
+    const bars = card.node.querySelectorAll(".chart-bars span");
+    if (bars.length) {
+      gsap.fromTo(bars, { scaleY: 0 },
+        { scaleY: 1, duration: .4, stagger: .015, ease: "power2.out", clearProps: "transform" });
+    }
+  }, card.node);
+}
+
+function showCard(target) {
+  entrance?.revert();
+  entrance = undefined;
+  index = target;
+  elapsed = 0;
+  const card = cards[index];
+  const last = index === cards.length - 1;
+  const focused = document.activeElement;
+  player.dataset.theme = card.theme;
+  scene.replaceChildren(card.node);
+  scene.scrollTop = 0;
+  previous.disabled = index === 0;
+  next.disabled = last;
+  if ((previous.disabled && focused === previous) || (last && (focused === next || focused === autoplay))) {
+    scene.focus({ preventScroll: true });
+  }
+  byId("position").textContent = `${index + 1} / ${cards.length}`;
+  sceneStatus.textContent = `Card ${index + 1} of ${cards.length}. ${card.name}.`;
+  segments.forEach((segment, position) => {
+    segment.style.transform = `scaleX(${position < index || last ? 1 : 0})`;
+  });
+  updateAutoplay();
+  if (!last) animateCard(card);
+  schedule();
+}
+
+function play(report, identity) {
+  cards = buildCards(report, identity);
+  paused = motion.matches;
+  segments = cards.map(() => element("i"));
+  byId("progress").replaceChildren(...segments.map((fill) => {
+    const track = element("span");
+    track.append(fill);
+    return track;
+  }));
+  show(player);
+  showCard(0);
+  scene.focus({ preventScroll: true });
+}
+
+function move(direction) {
+  const target = index + direction;
+  if (target >= 0 && target < cards.length) showCard(target);
+}
+
+function returnToForm() {
+  activeRequest?.abort();
+  activeRequest = null;
+  stopTicking();
+  entrance?.revert();
+  entrance = undefined;
+  const url = new URL(location.href);
+  for (const key of ["demo", "repo", "year"]) url.searchParams.delete(key);
+  history.replaceState(null, "", url);
+  show(landing);
+  repoInput.focus();
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  start({ rawRepo: repoInput.value, rawYear: yearInput.value });
+});
+repoInput.addEventListener("input", () => formMessage(""));
+byId("cancel").addEventListener("click", returnToForm);
+byId("close").addEventListener("click", returnToForm);
+previous.addEventListener("click", () => move(-1));
+next.addEventListener("click", () => move(1));
+autoplay.addEventListener("click", () => {
+  paused = !paused;
+  updateAutoplay();
+  schedule();
+});
+document.addEventListener("visibilitychange", schedule);
+motion.addEventListener("change", () => {
+  if (player.hidden || !motion.matches) return;
+  paused = true;
+  entrance?.revert();
+  entrance = undefined;
+  updateAutoplay();
+  schedule();
+});
+
+player.addEventListener("click", (event) => {
+  if (event.target.closest("button, a, input, select") || getSelection()?.toString()) return;
+  const { left, width } = player.getBoundingClientRect();
+  move(event.clientX < left + width * .38 ? -1 : 1);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && (!player.hidden || !loading.hidden)) {
+    returnToForm();
+    return;
+  }
+  if (player.hidden || event.target.closest("input, select, textarea")) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    move(event.key === "ArrowLeft" ? -1 : 1);
+  }
+});
+
+const params = new URLSearchParams(location.search);
+if (params.has("demo")) start({ demo: params.get("demo") });
+else if (params.has("repo")) start({ rawRepo: params.get("repo"), rawYear: params.get("year") ?? DEFAULT_YEAR });

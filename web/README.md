@@ -1,0 +1,41 @@
+# Homelab Wrapped web player
+
+Serve this directory over HTTP. The player runs directly in the browser with no build step and uses local fonts. Card and chart entrances use GSAP 3.15.0 with Subresource Integrity. Playback and navigation work without those entrances if the script fails to load. The summary preview and 1080 × 1350 PNG export use the same Canvas drawing. [GSAP on cdnjs](https://cdnjs.com/libraries/gsap/3.15.0)
+
+## Run locally
+
+Run this from the repository root.
+
+```sh
+python3 -m http.server 8080 --directory web
+```
+
+The demos play fixture data without the API. Use `?demo=mirceanton_home-ops`, `?demo=bjw-s-labs_home-ops`, or `?demo=onedr0p_home-ops` for standard reports and `?demo=ai-sample` for the Mircea report with AI copy. [Standard demo](http://localhost:8080/?demo=mirceanton_home-ops) · [AI demo](http://localhost:8080/?demo=ai-sample)
+
+Use the left or right side of the story, the arrow buttons, or the arrow keys to navigate. Autoplay advances every five seconds until the summary. Use the center button to pause or resume. Reduced-motion mode starts paused and skips animated transitions. Share links such as `/?repo=owner/name&year=2026` open the repository's Wrapped automatically. Share uses the native share sheet where available and offers link copying elsewhere.
+
+## API contract
+
+Requests go to the same origin. The form accepts a GitHub repository URL or `owner/name`, sends the normalized `owner/name`, and defaults to 2026.
+
+- Submit with `POST /api/wrapped`, `Content-Type: application/json`, and body `{"repo":"owner/name","year":2026}`.
+- Job responses include `status`, `repo`, and `year`. A cached POST returns HTTP 200 with `status: "done"` and the report in `result`. [Report schema](../docs/schema.md)
+- A pending POST returns HTTP 202. The player polls `GET /api/wrapped/{owner}/{name}?year=YYYY` every two seconds using the returned repository and year. GET reports job status in its HTTP 200 body. A queued job may include a numeric `position`. Running jobs report `step` as `cloning`, `crunching`, or `writing`. A queued job with `step: "retrying"` is being retried by the worker.
+- `done` starts the story from `result`. `failed` stops polling and shows `error`. If GET returns `unknown`, the player submits the job once more. A second `unknown` shows an error. The player times out after five minutes, including the resubmission. Cancel stops the browser's requests.
+- The player surfaces JSON `detail` on HTTP errors, including 400, 404, 413, 429, 502, and 503.
+
+### Optional AI copy
+
+- `ai.lines` supplies card captions by key. The keys are `total`, `top_artist`, `genres`, `on_repeat`, `bot_favourite`, `apps`, `night_owl`, `peak`, and `summary`.
+- `ai.persona.name` and `ai.persona.why` can replace the listening personality copy. `ai.genres` maps raw genre names to friendly display names, with the raw name shown underneath.
+- The player renders AI strings as plain text, capped at 140 characters each. Missing, empty, or non-string values fall back to the standard card content.
+
+## Container
+
+Run this from the repository root.
+
+```sh
+docker build -t homelab-wrapped-web web
+```
+
+The unprivileged NGINX 1.30.6 Alpine image serves the player on port 8080. In production the gateway routes `/api/` straight to the api Service, so the image's `nginx.conf` only serves static files and starts without any backend. For local runs, mount `nginx.dev.conf` over `/etc/nginx/conf.d/default.conf`; it also proxies `/api/` to `http://api:8000`. It serves a Content Security Policy that allows local scripts and cdnjs, compresses JavaScript, CSS, and JSON with gzip, and caches assets and fonts for 30 days.
