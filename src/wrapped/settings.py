@@ -7,15 +7,11 @@ def _int(name: str, default: int) -> int:
     return int(os.environ.get(name, default))
 
 
-AMQP_URL = os.environ.get("AMQP_URL", "amqp://guest:guest@localhost:5672/")
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
-QUEUE = "wrapped.jobs"
-RETRY_QUEUE = "wrapped.jobs.retry"  # messages wait here (TTL) then go back to QUEUE
-DEAD_QUEUE = "wrapped.jobs.dead"
-EXCHANGE = "wrapped"
 MAX_ATTEMPTS = _int("MAX_ATTEMPTS", 3)
-RETRY_DELAY_MS = _int("RETRY_DELAY_MS", 15_000)
+RETRY_DELAY_S = _int("RETRY_DELAY_SECONDS", 15)
+CLAIM_IDLE_MS = _int("CLAIM_IDLE_MS", 5 * 60 * 1000)  # take over jobs a dead worker left behind
 
 RESULT_TTL = _int("RESULT_TTL_SECONDS", 24 * 3600)
 FAILED_TTL = _int("FAILED_TTL_SECONDS", 10 * 60)

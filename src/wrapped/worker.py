@@ -1,6 +1,6 @@
-"""Worker: consume wrapped.jobs, clone, compute, store, clean up.
+"""Worker: take a job from the wrapped:jobs stream, clone, compute, store, clean up.
 
-One job at a time per process (prefetch 1). Scale by running more replicas.
+One job at a time per process. Scale by running more replicas (KEDA on stream length).
 """
 from __future__ import annotations
 
@@ -13,11 +13,10 @@ import subprocess
 import tempfile
 import time
 
-import pika
 import redis
 
 from . import settings as s
-from .broker import declare_pika
+from . import queue as q
 from .engine import GIT_ENV, GitError, report
 from .enrich import enrich
 
@@ -72,53 +71,83 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
         shutil.rmtree(work, ignore_errors=True)
 
 
+class Worker:
+    def __init__(self, db: redis.Redis, name: str):
+        self.db, self.name, self.stopping = db, name, False
+        self.last_claim = 0.0
+
+    def next_job(self):
+        """A job left behind by a dead worker first (checked every minute), else a new one."""
+        if time.monotonic() - self.last_claim > 60:
+            self.last_claim = time.monotonic()
+            _, claimed, *_ = self.db.xautoclaim(q.STREAM, q.GROUP, self.name, s.CLAIM_IDLE_MS, "0-0", count=1)
+            if claimed:
+                log.info("took over abandoned job %s", claimed[0][0])
+                return claimed[0]
+        res = self.db.xreadgroup(q.GROUP, self.name, {q.STREAM: ">"}, count=1, block=5000)
+        return res[0][1][0] if res else None
+
+    def done(self, entry_id) -> None:
+        pipe = self.db.pipeline()
+        pipe.xack(q.STREAM, q.GROUP, entry_id)
+        pipe.xdel(q.STREAM, entry_id)
+        pipe.execute()
+
+    def handle(self, entry_id, fields: dict) -> None:
+        try:
+            repo, year = fields["repo"], int(fields["year"])
+            attempt = int(fields.get("attempt", 1))
+            not_before = float(fields.get("not_before", 0))
+        except (KeyError, ValueError):
+            log.warning("malformed job %s: %r", entry_id, fields)
+            self.db.xadd(q.DEAD, {"reason": "malformed", **fields}, maxlen=1000, approximate=True)
+            return self.done(entry_id)
+
+        wait = not_before - time.time()
+        if wait > 0:  # a delayed retry: put it back at the end rather than sleeping on it
+            self.db.xadd(q.STREAM, fields, maxlen=q.MAXLEN, approximate=True)
+            self.done(entry_id)
+            time.sleep(min(wait, 1))
+            return
+
+        try:
+            run_job(self.db, repo, year)
+        except (PermanentError, GitError) as e:
+            log.info("failed %s %s: %s", repo, year, e)
+            set_status(self.db, repo, year, "failed", s.FAILED_TTL, error=str(e))
+        except Exception:  # transient: retry later, then dead-letter
+            log.exception("error %s %s (attempt %d)", repo, year, attempt)
+            if attempt < s.MAX_ATTEMPTS:
+                set_status(self.db, repo, year, "queued", s.JOB_TTL, step="retrying")
+                self.db.xadd(q.STREAM, q.job_fields(repo, year, attempt + 1, time.time() + s.RETRY_DELAY_S),
+                             maxlen=q.MAXLEN, approximate=True)
+            else:
+                set_status(self.db, repo, year, "failed", s.FAILED_TTL, error="something broke, try again later")
+                self.db.xadd(q.DEAD, {"reason": "max attempts", **fields}, maxlen=1000, approximate=True)
+        self.done(entry_id)
+
+    def run(self) -> None:
+        q.ensure_group(self.db)
+        log.info("worker %s ready on %s", self.name, q.STREAM)
+        while not self.stopping:
+            job = self.next_job()
+            if job:
+                self.handle(*job)
+
+
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    db = redis.Redis.from_url(s.REDIS_URL)
-    params = pika.URLParameters(s.AMQP_URL)
-    params.heartbeat = 600  # a clone + stats run must not starve the heartbeat
-    conn = pika.BlockingConnection(params)
-    ch = conn.channel()
-    declare_pika(ch)
-    ch.basic_qos(prefetch_count=1)
+    db = redis.Redis.from_url(s.REDIS_URL, decode_responses=True, health_check_interval=30)
+    w = Worker(db, os.environ.get("HOSTNAME") or f"worker-{os.getpid()}")
 
-    def on_message(ch, method, props, body):
-        attempt = int((props.headers or {}).get("x-attempt", 1))
-        try:
-            job = json.loads(body)
-            repo, year = job["repo"], int(job["year"])
-        except (ValueError, KeyError, TypeError):
-            log.warning("malformed job, dead-lettering: %r", body[:200])
-            ch.basic_nack(method.delivery_tag, requeue=False)
-            return
-        try:
-            run_job(db, repo, year)
-        except (PermanentError, GitError) as e:
-            log.info("failed %s %s: %s", repo, year, e)
-            set_status(db, repo, year, "failed", s.FAILED_TTL, error=str(e))
-        except Exception as e:  # transient: retry with delay, then dead-letter
-            log.exception("error %s %s (attempt %d)", repo, year, attempt)
-            if attempt < s.MAX_ATTEMPTS:
-                set_status(db, repo, year, "queued", s.JOB_TTL, step="retrying")
-                ch.basic_publish(s.EXCHANGE, "retry", body, pika.BasicProperties(
-                    delivery_mode=2, content_type="application/json",
-                    headers={"x-attempt": attempt + 1}))
-            else:
-                set_status(db, repo, year, "failed", s.FAILED_TTL, error="something broke, try again later")
-                ch.basic_nack(method.delivery_tag, requeue=False)
-                return
-        ch.basic_ack(method.delivery_tag)
-
-    def stop(*_):
-        ch.stop_consuming()
+    def stop(*_):  # finish the current job, then exit
+        log.info("stopping after the current job")
+        w.stopping = True
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    ch.basic_consume(s.QUEUE, on_message)
-    log.info("worker ready, consuming %s", s.QUEUE)
-    ch.start_consuming()
-    conn.close()
+    w.run()
 
 
 if __name__ == "__main__":

@@ -1,0 +1,82 @@
+"""Queue/worker behaviour against a real Redis or Dragonfly (TEST_REDIS_URL), skipped otherwise."""
+import os
+import time
+
+import pytest
+import redis
+
+from wrapped import queue as q
+from wrapped import settings as s
+from wrapped import worker as w
+
+URL = os.environ.get("TEST_REDIS_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="set TEST_REDIS_URL to run")
+
+
+@pytest.fixture
+def db():
+    r = redis.Redis.from_url(URL, decode_responses=True)
+    r.flushdb()
+    q.ensure_group(r)
+    yield r
+    r.flushdb()
+
+
+def test_transient_failure_retries_then_dead_letters(db, monkeypatch):
+    calls = []
+
+    def boom(_db, repo, year):
+        calls.append(repo)
+        raise RuntimeError("network blip")
+
+    monkeypatch.setattr(w, "run_job", boom)
+    monkeypatch.setattr(s, "MAX_ATTEMPTS", 2)
+    monkeypatch.setattr(s, "RETRY_DELAY_S", 0)
+    worker = w.Worker(db, "t1")
+    worker.last_claim = time.monotonic()  # skip the reclaim pass
+    db.xadd(q.STREAM, q.job_fields("a/b", 2026))
+    for _ in range(4):
+        job = worker.next_job()
+        if job:
+            worker.handle(*job)
+    assert calls == ["a/b", "a/b"]
+    assert db.xlen(q.STREAM) == 0 and db.xlen(q.DEAD) == 1
+    assert '"failed"' in db.get(s.status_key("a/b", 2026))
+
+
+def test_permanent_failure_does_not_retry(db, monkeypatch):
+    def gone(*_):
+        raise w.PermanentError("repository not found or not public")
+
+    monkeypatch.setattr(w, "run_job", gone)
+    worker = w.Worker(db, "t1")
+    worker.last_claim = time.monotonic()
+    db.xadd(q.STREAM, q.job_fields("a/gone", 2026))
+    worker.handle(*worker.next_job())
+    assert db.xlen(q.STREAM) == 0 and db.xlen(q.DEAD) == 0
+    assert "not found" in db.get(s.status_key("a/gone", 2026))
+
+
+def test_job_from_dead_worker_is_reclaimed(db, monkeypatch):
+    done = []
+    monkeypatch.setattr(w, "run_job", lambda _db, repo, year: done.append(repo))
+    monkeypatch.setattr(s, "CLAIM_IDLE_MS", 0)
+    db.xadd(q.STREAM, q.job_fields("a/orphan", 2026))
+    db.xreadgroup(q.GROUP, "crashed", {q.STREAM: ">"}, count=1)  # taken, never acked
+    worker = w.Worker(db, "rescuer")
+    worker.handle(*worker.next_job())
+    assert done == ["a/orphan"]
+    assert db.xlen(q.STREAM) == 0 and db.xpending(q.STREAM, q.GROUP)["pending"] == 0
+
+
+def test_delayed_retry_waits(db, monkeypatch):
+    done = []
+    monkeypatch.setattr(w, "run_job", lambda _db, repo, year: done.append(repo))
+    worker = w.Worker(db, "t1")
+    worker.last_claim = time.monotonic()
+    db.xadd(q.STREAM, q.job_fields("a/later", 2026, attempt=2, not_before=time.time() + 0.5))
+    worker.handle(*worker.next_job())
+    assert done == [] and db.xlen(q.STREAM) == 1
+    time.sleep(0.6)
+    worker.handle(*worker.next_job())
+    assert done == ["a/later"] and db.xlen(q.STREAM) == 0

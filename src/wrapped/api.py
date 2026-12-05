@@ -14,7 +14,6 @@ import json
 import logging
 import re
 
-import aio_pika
 import httpx
 import redis.asyncio as aredis
 from fastapi import FastAPI, HTTPException, Request
@@ -22,7 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import settings as s
-from .broker import declare_aio
+from . import queue as q
 
 log = logging.getLogger("wrapped.api")
 
@@ -52,16 +51,13 @@ class Submit(BaseModel):
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.db = aredis.Redis.from_url(s.REDIS_URL)
-    app.state.amqp = await aio_pika.connect_robust(s.AMQP_URL)
-    app.state.channel = await app.state.amqp.channel(publisher_confirms=True)
-    app.state.exchange, app.state.queues = await declare_aio(app.state.channel)
+    await q.ensure_group_async(app.state.db)
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "homelab-wrapped"}
     if s.GITHUB_TOKEN:
         headers["Authorization"] = f"Bearer {s.GITHUB_TOKEN}"
     app.state.gh = httpx.AsyncClient(base_url="https://api.github.com", headers=headers, timeout=10)
     yield
     await app.state.gh.aclose()
-    await app.state.amqp.close()
     await app.state.db.aclose()
 
 
@@ -121,8 +117,7 @@ async def submit(body: Submit, req: Request):
     if n > s.RATE_LIMIT_PER_HOUR:
         raise HTTPException(429, "Easy there. Try again in an hour")
 
-    q = await req.app.state.channel.declare_queue(s.QUEUE, passive=True)
-    depth = q.declaration_result.message_count
+    depth = await db.xlen(q.STREAM)
     if depth >= s.MAX_QUEUE_DEPTH:
         raise HTTPException(503, "Lots of people are wrapping right now, try again soon")
 
@@ -142,10 +137,7 @@ async def submit(body: Submit, req: Request):
     claimed = await db.set(s.status_key(repo, year), json.dumps({"status": "queued", "position": depth + 1}),
                            ex=s.JOB_TTL, nx=True)
     if claimed:
-        await req.app.state.exchange.publish(
-            aio_pika.Message(json.dumps({"repo": repo, "year": year}).encode(), content_type="application/json",
-                             delivery_mode=aio_pika.DeliveryMode.PERSISTENT, headers={"x-attempt": 1}),
-            routing_key="job")
+        await db.xadd(q.STREAM, q.job_fields(repo, year), maxlen=q.MAXLEN, approximate=True)
         log.info("queued %s %s", repo, year)
     return JSONResponse(await current(db, repo, year), status_code=202)
 
@@ -159,8 +151,6 @@ async def status(owner: str, name: str, req: Request, year: int = s.CURRENT_YEAR
 @app.get("/healthz")
 async def healthz(req: Request):
     await req.app.state.db.ping()
-    if req.app.state.amqp.is_closed:
-        raise HTTPException(503, "amqp down")
     return {"ok": True}
 
 
