@@ -29,6 +29,12 @@ const previous = byId("previous");
 const next = byId("next");
 const autoplay = byId("autoplay");
 const motion = matchMedia("(prefers-reduced-motion: reduce)");
+const shareButton = byId("share");
+const toast = byId("toast");
+const SHARE_TAG = "@mirceanton";
+// ?render=png|video is used by the renderer service: no chrome, and window.__wrapped for it to drive.
+const RENDER = new URLSearchParams(location.search).get("render");
+if (RENDER === "png" || RENDER === "video") document.body.dataset.render = RENDER;
 
 let activeRequest;
 let cards = [];
@@ -39,6 +45,8 @@ let elapsed = 0;
 let previousTick;
 let frame;
 let entrance;
+let current;
+let toastTimer;
 
 function show(panel) {
   for (const section of [landing, loading, player]) section.hidden = section !== panel;
@@ -192,7 +200,7 @@ async function fetchWrapped(repo, year, signal) {
   }
 }
 
-async function start({ rawRepo, rawYear = DEFAULT_YEAR, demo }) {
+async function start({ rawRepo, rawYear = DEFAULT_YEAR, demo, startCard = 0 }) {
   activeRequest?.abort();
   activeRequest = null;
   formMessage("");
@@ -250,10 +258,11 @@ async function start({ rawRepo, rawYear = DEFAULT_YEAR, demo }) {
     const identity = {
       repo: normalizeRepo(label(report.repo)) || repo,
       year: parseYear(report.year) || year,
+      demo: demo !== undefined,
     };
     if (!identity.repo || !identity.year) throw new Error("This Wrapped is missing its repository or year.");
-    play(report, identity);
-    if (demo === undefined && report.art_status === "pending") waitForArt(identity);
+    play(report, identity, startCard);
+    if (demo === undefined && !RENDER && report.art_status === "pending") waitForArt(identity);
   } catch (error) {
     if (activeRequest !== request) return;
     show(landing);
@@ -356,10 +365,12 @@ async function waitForArt({ repo, year }) {
   }
 }
 
-function play(report, identity) {
+function play(report, identity, startCard = 0) {
   artWatch++;
+  current = identity;
+  shareButton.hidden = Boolean(identity.demo);
   cards = buildCards(report, identity);
-  paused = motion.matches;
+  paused = motion.matches || RENDER === "png";
   segments = cards.map(() => element("i"));
   byId("progress").replaceChildren(...segments.map((fill) => {
     const track = element("span");
@@ -369,8 +380,48 @@ function play(report, identity) {
   renderChapters(identity);
   show(player);
   delete player.dataset.theme;
-  showCard(0);
+  showCard(startCard < cards.length ? startCard : 0);
   scene.focus({ preventScroll: true });
+  if (RENDER) {
+    Object.defineProperty(window, "__wrapped", {
+      configurable: true,
+      value: { ready: true, count: cards.length, get index() { return index; } },
+    });
+  }
+}
+
+function say(message) {
+  clearTimeout(toastTimer);
+  toast.textContent = message;
+  if (message) toastTimer = setTimeout(() => { toast.textContent = ""; }, 5_000);
+}
+
+// Shares a link to the card on screen. /s/... is served by the renderer: it answers crawlers with a
+// preview image of that card and sends people on to the player at the same card.
+async function shareCard() {
+  if (!current || current.demo) return;
+  const { repo, year } = current;
+  const path = repo.split("/").map(encodeURIComponent).join("/");
+  const url = new URL(`/s/${path}/${year}/${index}`, location.origin);
+  // Start rendering the preview now so it's ready by the time anyone's crawler asks for it.
+  fetch(`${url.pathname}/warm`, { method: "POST", keepalive: true }).catch(() => {});
+  const title = `${repo} · ${year} Homelab Wrapped`;
+  const text = `My ${year} Homelab Wrapped. Make yours and tag ${SHARE_TAG}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url: url.href });
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${url.href}`);
+    say("Link copied.");
+  } catch {
+    say(url.href);
+    getSelection()?.selectAllChildren(toast);
+  }
 }
 
 function move(direction) {
@@ -385,7 +436,7 @@ function returnToForm() {
   entrance?.revert();
   entrance = undefined;
   const url = new URL(location.href);
-  for (const key of ["demo", "repo", "year"]) url.searchParams.delete(key);
+  for (const key of ["demo", "repo", "year", "card"]) url.searchParams.delete(key);
   history.replaceState(null, "", url);
   delete document.body.dataset.theme;
   show(landing);
@@ -400,6 +451,7 @@ repoInput.addEventListener("input", () => formMessage(""));
 byId("cancel").addEventListener("click", returnToForm);
 byId("close").addEventListener("click", returnToForm);
 byId("rail-new").addEventListener("click", returnToForm);
+shareButton.addEventListener("click", shareCard);
 previous.addEventListener("click", () => move(-1));
 next.addEventListener("click", () => move(1));
 autoplay.addEventListener("click", () => {
@@ -418,7 +470,7 @@ motion.addEventListener("change", () => {
 });
 
 player.addEventListener("click", (event) => {
-  if (event.target.closest("button, a, input, select") || getSelection()?.toString()) return;
+  if (event.target.closest("button, a, input, select, .toast") || getSelection()?.toString()) return;
   const { left, width } = player.getBoundingClientRect();
   move(event.clientX < left + width * .38 ? -1 : 1);
 });
@@ -442,4 +494,11 @@ document.addEventListener("keydown", (event) => {
 
 const params = new URLSearchParams(location.search);
 if (params.has("demo")) start({ demo: params.get("demo") });
-else if (params.has("repo")) start({ rawRepo: params.get("repo"), rawYear: params.get("year") ?? DEFAULT_YEAR });
+else if (params.has("repo")) {
+  const card = Number.parseInt(params.get("card") ?? "0", 10);
+  start({
+    rawRepo: params.get("repo"),
+    rawYear: params.get("year") ?? DEFAULT_YEAR,
+    startCard: Number.isSafeInteger(card) && card > 0 ? card : 0,
+  });
+}

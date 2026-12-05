@@ -110,17 +110,14 @@ export function summaryCard(identity, stats, element, caption) {
 
   const actions = element("div", "summary-actions");
   const download = element("button", "primary", "Download image");
-  const share = element("button", "secondary", "Share");
+  const video = element("button", "secondary", "Download video");
+  video.hidden = Boolean(identity.demo);
   const message = element("p", "summary-status");
   message.setAttribute("role", "status");
-  const shareUrl = element("input", "share-url");
-  shareUrl.readOnly = true;
-  shareUrl.hidden = true;
-  shareUrl.setAttribute("aria-label", "Share link");
-  actions.append(download, share);
+  actions.append(download, video);
   wrapper.append(heading, details, canvas, element("p", "sr-only", TAGLINE));
   if (caption) wrapper.append(caption);
-  wrapper.append(actions, message, shareUrl);
+  wrapper.append(actions, message);
 
   download.addEventListener("click", async () => {
     message.textContent = "";
@@ -144,35 +141,26 @@ export function summaryCard(identity, stats, element, caption) {
     }
   });
 
-  share.addEventListener("click", async () => {
-    message.textContent = "";
-    shareUrl.hidden = true;
-    const url = new URL(location.pathname, location.origin);
-    url.searchParams.set("repo", identity.repo);
-    url.searchParams.set("year", identity.year);
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: `${identity.repo} · ${identity.year} Homelab Wrapped`, url: url.href });
-        return;
-      } catch (error) {
-        if (error.name === "AbortError") return;
-      }
-    }
+  video.addEventListener("click", async () => {
+    message.textContent = "Rendering your video. This takes about a minute…";
+    video.disabled = true;
     try {
-      await navigator.clipboard.writeText(url.href);
-      message.textContent = "Link copied.";
+      const path = identity.repo.split("/").map(encodeURIComponent).join("/");
+      const response = await fetch(`/s/${path}/${identity.year}/wrapped.mp4`, { signal: AbortSignal.timeout(240_000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const url = URL.createObjectURL(await response.blob());
+      const link = element("a");
+      link.href = url;
+      link.download = `${identity.repo.replace("/", "-")}-${identity.year}-wrapped.mp4`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      message.textContent = "";
     } catch {
-      shareUrl.value = url.href;
-      shareUrl.hidden = false;
-      shareUrl.focus();
-      shareUrl.select();
-      if (document.execCommand("copy")) {
-        shareUrl.hidden = true;
-        share.focus();
-        message.textContent = "Link copied.";
-      } else {
-        message.textContent = "Copy the selected link to share your Wrapped.";
-      }
+      message.textContent = "Couldn’t render the video. Try again in a moment.";
+    } finally {
+      video.disabled = false;
     }
   });
 

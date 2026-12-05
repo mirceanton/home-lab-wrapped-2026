@@ -19,3 +19,14 @@ ENV SCRATCH_DIR=/scratch
 RUN mkdir /scratch && chown 65532 /scratch
 USER 65532
 CMD ["python", "-m", "wrapped.worker"]
+
+# Headless Chromium + ffmpeg: renders share previews, per-card PNGs and the video. /data should be a volume.
+FROM base AS renderer
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers DATA_DIR=/data
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+    && pip install ".[renderer]" && playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir /data && chown 65532 /data
+USER 65532
+EXPOSE 8001
+CMD ["python", "-m", "wrapped.renderer"]
