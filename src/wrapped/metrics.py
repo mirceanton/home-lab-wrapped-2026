@@ -29,6 +29,10 @@ JOB_TOKENS = Histogram("wrapped_job_llm_tokens", "LLM tokens used per generation
                        buckets=(100, 250, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000))
 REQUESTS = Counter("wrapped_requests", "POST /api/wrapped outcomes", ["result"])
 
+RENDERS = Counter("wrapped_renders", "Renders finished by the renderer", ["kind", "outcome"])  # og|video, ok|failed
+RENDER_SECONDS = Histogram("wrapped_render_seconds", "Time to render and upload one file", ["kind"],
+                           buckets=(1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180))
+RENDER_QUEUE = Gauge("wrapped_render_queue_depth", "Renders waiting or in flight")
 QUEUE_DEPTH = Gauge("wrapped_queue_depth", "Jobs waiting in the stream")
 QUEUE_PENDING = Gauge("wrapped_queue_pending", "Jobs claimed by a worker but not finished")
 DEAD_LETTERS = Gauge("wrapped_dead_letters", "Jobs in the dead-letter stream")

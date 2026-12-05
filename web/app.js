@@ -47,6 +47,7 @@ let frame;
 let entrance;
 let current;
 let toastTimer;
+let videoWarmed = "";
 
 function show(panel) {
   for (const section of [landing, loading, player]) section.hidden = section !== panel;
@@ -338,7 +339,20 @@ function showCard(target) {
   updateAutoplay();
   wipe?.();
   if (animated) entrance = animateCard(gsap, card, player);
+  if (index >= VIDEO_WARM_CARD) warmVideo();
   schedule();
+}
+
+// The video takes about a minute to render, about as long as the story. Queue it a few cards in
+// (not on load, so people who bounce cost nothing) and it's usually ready by the summary card.
+const VIDEO_WARM_CARD = 3;
+function warmVideo() {
+  if (RENDER || !current || current.demo) return;
+  const key = `${current.repo}/${current.year}`;
+  if (videoWarmed === key) return;
+  videoWarmed = key;
+  const path = current.repo.split("/").map(encodeURIComponent).join("/");
+  fetch(`/s/${path}/${current.year}/wrapped.mp4/warm`, { method: "POST", keepalive: true }).catch(() => {});
 }
 
 // Persona art is generated after the Wrapped is ready. Poll for it quietly while the story plays;
@@ -396,8 +410,8 @@ function say(message) {
   if (message) toastTimer = setTimeout(() => { toast.textContent = ""; }, 5_000);
 }
 
-// Shares a link to the card on screen. /s/... is served by the renderer: it answers crawlers with a
-// preview image of that card and sends people on to the player at the same card.
+// Shares a link to the card on screen. /s/... is served by the api: it answers crawlers with a
+// preview image of that card (rendered into the media bucket) and sends people on to the player.
 async function shareCard() {
   if (!current || current.demo) return;
   const { repo, year } = current;

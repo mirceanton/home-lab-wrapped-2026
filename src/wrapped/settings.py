@@ -31,14 +31,21 @@ RATE_LIMIT_PER_HOUR = _int("RATE_LIMIT_PER_HOUR", 20)  # new jobs per client IP
 CLIENT_IP_HEADER = os.environ.get("CLIENT_IP_HEADER", "")
 MAX_QUEUE_DEPTH = _int("MAX_QUEUE_DEPTH", 500)
 
-# Renderer (share pages, per-card PNGs, video). Needs a volume at DATA_DIR; what it renders stays there.
-DATA_DIR = os.environ.get("DATA_DIR", "/data")
-WEB_URL = os.environ.get("WEB_URL", "http://web:8080").rstrip("/")  # the static player the browser loads
+# Share pages and rendered media. The api serves /s/ pages and queues renders; the renderer (headless
+# Chromium + ffmpeg, scaled 0..N by KEDA) renders link previews and the video and uploads them to an
+# S3-compatible bucket (Cloudflare R2) that serves them publicly at MEDIA_URL.
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")  # origin used in link previews; empty = from the request
+MEDIA_URL = os.environ.get("MEDIA_URL", "").rstrip("/")  # public base URL of the bucket; empty = media off
+MEDIA_VERSION = os.environ.get("MEDIA_VERSION", "1")  # bump when the design changes: new keys, old ones expire
+MEDIA_TTL = _int("MEDIA_TTL_SECONDS", 29 * 24 * 3600)  # keep just under the bucket's lifecycle rule (30 d)
+S3_ENDPOINT = os.environ.get("S3_ENDPOINT", "")
+S3_BUCKET = os.environ.get("S3_BUCKET", "")
+S3_ACCESS_KEY_ID = os.environ.get("S3_ACCESS_KEY_ID", "")
+S3_SECRET_ACCESS_KEY = os.environ.get("S3_SECRET_ACCESS_KEY", "")
+WEB_URL = os.environ.get("WEB_URL", "http://web:8080").rstrip("/")  # the static player the browser loads
 CHROMIUM_PATH = os.environ.get("CHROMIUM_PATH", "")  # empty = the browser Playwright installed
-RENDER_CONCURRENCY = _int("RENDER_CONCURRENCY", 2)
-RENDER_RATE_PER_HOUR = _int("RENDER_RATE_PER_HOUR", 30)  # uncached renders per client IP (a video counts 5)
-RENDER_TIMEOUT = _int("RENDER_TIMEOUT_SECONDS", 60)  # per PNG; the video gets this plus its running time
+RENDER_RATE_PER_HOUR = _int("RENDER_RATE_PER_HOUR", 30)  # renders queued per client IP (a video counts 5)
+RENDER_TIMEOUT = _int("RENDER_TIMEOUT_SECONDS", 60)  # per image; the video gets this plus its running time
 
 CURRENT_YEAR = dt.date.today().year
 MIN_YEAR = _int("MIN_YEAR", 2015)
