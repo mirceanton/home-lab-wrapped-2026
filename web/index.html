@@ -13,7 +13,13 @@
     crossorigin="anonymous" referrerpolicy="no-referrer"></script>
   <script type="module" src="./app.js"></script>
 </head>
-<body>
+<body data-screen="landing">
+  <div class="ambient" aria-hidden="true"></div>
+  <aside class="rail rail-left" aria-label="Chapters">
+    <p class="rail-brand">Homelab <span>Wrapped</span></p>
+    <p id="rail-repo" class="rail-repo"></p>
+    <ol id="chapters" class="chapters"></ol>
+  </aside>
   <main class="frame">
     <section id="landing" class="screen landing" aria-labelledby="landing-title">
       <div class="cover-art" aria-hidden="true">
@@ -81,5 +87,14 @@
       </nav>
     </section>
   </main>
+  <aside class="rail rail-right" aria-label="Help">
+    <dl class="keys">
+      <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next</dd></div>
+      <div><dt><kbd>Space</kbd></dt><dd>Pause / resume</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Start over</dd></div>
+    </dl>
+    <p class="rail-note">Best on your phone. Share yours and tag <strong>@mirceanton</strong>.</p>
+    <button id="rail-new" class="secondary" type="button">Wrap another repo</button>
+  </aside>
 </body>
 </html>
