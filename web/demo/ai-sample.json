@@ -1,0 +1,262 @@
+{
+  "schema": 1,
+  "repo": "mirceanton/home-ops",
+  "year": 2026,
+  "generated_at": "2026-12-05T00:07:45+00:00",
+  "totals": {
+    "commits": 4329,
+    "bot_commits": 3011,
+    "human_commits": 1318,
+    "bot_share": 70,
+    "authors": 3
+  },
+  "you": {
+    "name": "Mircea-Pavel ANTON",
+    "commits": 1036,
+    "active_days": 160,
+    "longest_streak": 15
+  },
+  "top_artists": [
+    {
+      "name": "mr-borboto[bot]",
+      "commits": 3011,
+      "bot": true
+    },
+    {
+      "name": "Mircea-Pavel ANTON",
+      "commits": 1036,
+      "bot": false
+    },
+    {
+      "name": "Mircea-Pavel Anton",
+      "commits": 282,
+      "bot": false
+    }
+  ],
+  "top_artist_is_bot": true,
+  "top_genres": [
+    {
+      "name": "downloads",
+      "commits": 189
+    },
+    {
+      "name": "media",
+      "commits": 156
+    },
+    {
+      "name": "ai",
+      "commits": 119
+    },
+    {
+      "name": "monitoring-system",
+      "commits": 97
+    },
+    {
+      "name": "storage-system",
+      "commits": 74
+    }
+  ],
+  "on_repeat": [
+    {
+      "app": "litellm",
+      "commits": 74
+    },
+    {
+      "app": "firefly",
+      "commits": 62
+    },
+    {
+      "app": "kube-prometheus-stack",
+      "commits": 42
+    },
+    {
+      "app": "hermes",
+      "commits": 41
+    },
+    {
+      "app": "grafana",
+      "commits": 34
+    },
+    {
+      "app": "immich",
+      "commits": 34
+    }
+  ],
+  "most_bumped": [
+    {
+      "app": "kube-prometheus-stack",
+      "commits": 212
+    },
+    {
+      "app": "hermes",
+      "commits": 104
+    },
+    {
+      "app": "home-assistant",
+      "commits": 101
+    },
+    {
+      "app": "litellm",
+      "commits": 87
+    },
+    {
+      "app": "modelhub",
+      "commits": 87
+    }
+  ],
+  "top_deps": [
+    {
+      "name": "renovate",
+      "updates": 485
+    },
+    {
+      "name": "kube-prometheus-stack",
+      "updates": 191
+    },
+    {
+      "name": "model-hub",
+      "updates": 82
+    },
+    {
+      "name": "llmkube",
+      "updates": 81
+    },
+    {
+      "name": "aqua",
+      "updates": 80
+    }
+  ],
+  "apps": {
+    "start": 11,
+    "end": 81,
+    "survivors": 2,
+    "new": 79,
+    "removed": 9,
+    "rebuilt": true,
+    "new_sample": [
+      "access",
+      "anytype-headless",
+      "atuin",
+      "bambuddy",
+      "bazarr",
+      "blackbox-exporter",
+      "bookorbit",
+      "carbon",
+      "cilium",
+      "cloudnative-pg",
+      "convertx",
+      "dagu",
+      "davinci",
+      "deckcraft",
+      "democratic-csi",
+      "dragonfly-operator",
+      "drawio",
+      "envoy-gateway",
+      "exporter",
+      "external-dns",
+      "external-secrets-operator",
+      "figcraft",
+      "firefly",
+      "flaresolverr"
+    ],
+    "removed_sample": [
+      "coredns",
+      "flux-manifests",
+      "ingress-nginx",
+      "kubelet-csr-approver",
+      "metallb",
+      "minio",
+      "reflector",
+      "terraforms",
+      "tf-controller"
+    ]
+  },
+  "night_owl": {
+    "commits": 237,
+    "pct": 23,
+    "latest": {
+      "time": "03:53",
+      "date": "17 May",
+      "subject": "feat(jobs/krr): update existing issue"
+    }
+  },
+  "peak": {
+    "day": "Monday",
+    "hour": 23,
+    "commits": 48
+  },
+  "peak_hour": 23,
+  "busiest_month": {
+    "month": "May",
+    "commits": 151
+  },
+  "months": [
+    150,
+    132,
+    84,
+    130,
+    151,
+    93,
+    132,
+    22,
+    7,
+    102,
+    27,
+    6
+  ],
+  "hours": [
+    100,
+    101,
+    25,
+    11,
+    0,
+    0,
+    0,
+    0,
+    3,
+    14,
+    23,
+    52,
+    96,
+    58,
+    63,
+    33,
+    25,
+    30,
+    40,
+    61,
+    68,
+    45,
+    72,
+    116
+  ],
+  "weekend_pct": 28,
+  "personality": {
+    "name": "The Night Owl SRE",
+    "why": "23% of your commits landed between midnight and 5 AM"
+  },
+  "ai": {
+    "persona": {
+      "name": "The Midnight Rebuilder",
+      "why": "You swapped out most of the lineup and still had 237 commits left for the graveyard shift."
+    },
+    "lines": {
+      "total": "4,329 plays. The bots filled the set, and you kept changing the lineup.",
+      "top_artist": "Mr. Borboto took the headline slot with 3,011 commits.",
+      "genres": "Downloads and media led the charts, with AI rounding out the top three.",
+      "on_repeat": "LiteLLM took 74 spins to earn the top spot on your repeat list.",
+      "bot_favourite": "Kube Prometheus Stack was the bot's favourite encore.",
+      "apps": "Only two apps from January stayed on the lineup. You added or rebuilt 79.",
+      "night_owl": "The repo was still playing at 03:53 on a Sunday in May.",
+      "peak": "Monday at 11 PM was your busiest slot, and May was your busiest month.",
+      "summary": "A rebuilt lineup, a bot headliner, and a set that went past midnight."
+    },
+    "genres": {
+      "downloads": "Download Automation",
+      "media": "Media Streaming",
+      "ai": "Local AI",
+      "monitoring-system": "Observability",
+      "storage-system": "Storage Infrastructure"
+    }
+  }
+}
