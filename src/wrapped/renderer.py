@@ -85,7 +85,10 @@ class Renderer:
         """A browser context that can only reach the player, answers its API calls from `report`,
         and (optionally) fetches GSAP."""
         allow_cdn = options.pop("allow_cdn", False)
-        ctx = await self.browser.new_context(**options)
+        # The player's CSP (no inline styles, no eval) is for visitors. Here it would block the
+        # link-preview page's inline <style> (set_content keeps the player's CSP) and Playwright's
+        # wait_for_function, which evaluates strings. The route handler below is the real fence.
+        ctx = await self.browser.new_context(bypass_csp=True, **options)
 
         async def handle(route):
             url = route.request.url
