@@ -6,7 +6,7 @@ Dragonfly under wrapped:stats:<year> and a HyperLogLog of unique repos. The api'
 reads those back and exposes them as gauges.
 
 Per-generation values (generation time, tokens per agent, queue wait, queue depth at submit) are
-also folded into wrapped:dist:<year> as count/sum/min/max, so exact min, max and average for the
+also folded into wrapped:dist:<year> (count/sum hash) and wrapped:dist:<year>:min|max (sorted sets), so exact min, max and average for the
 year survive restarts too. Percentiles come from the histograms, which VictoriaMetrics keeps.
 """
 from __future__ import annotations
@@ -44,17 +44,9 @@ DIST_PREFIX = "wrapped:dist:"
 # Tokens used by the job running in this context, per kind; the worker sets a fresh dict per job.
 USAGE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("wrapped_usage", default=None)
 
-# count/sum/min/max in one round trip, atomically
-_OBSERVE = """
-local k, f, v = KEYS[1], ARGV[1], tonumber(ARGV[2])
-redis.call('HINCRBY', k, f .. ':count', 1)
-redis.call('HINCRBYFLOAT', k, f .. ':sum', ARGV[2])
-local lo = tonumber(redis.call('HGET', k, f .. ':min'))
-if not lo or v < lo then redis.call('HSET', k, f .. ':min', ARGV[2]) end
-local hi = tonumber(redis.call('HGET', k, f .. ':max'))
-if not hi or v > hi then redis.call('HSET', k, f .. ':max', ARGV[2]) end
-return 1
-"""
+# No Lua here: Dragonfly's EVAL path dies with an illegal instruction on the cluster's CPU
+# (Pentium Gold, no AVX). count/sum are hash increments; min/max are sorted sets updated with
+# ZADD LT/GT, which only ever lower/raise a member's score, so all of it stays atomic.
 
 
 def stats_key(year: int | None = None) -> str:
@@ -69,17 +61,29 @@ def dist_key(year: int | None = None) -> str:
     return f"{DIST_PREFIX}{year or dt.date.today().year}"
 
 
+def _observe_pipe(pipe, metric: str, value: float) -> None:
+    key = dist_key()
+    pipe.hincrby(key, f"{metric}:count", 1)
+    pipe.hincrbyfloat(key, f"{metric}:sum", value)
+    pipe.zadd(f"{key}:min", {metric: value}, lt=True)
+    pipe.zadd(f"{key}:max", {metric: value}, gt=True)
+
+
 def observe(db, metric: str, value: float) -> None:
     """Fold one per-generation value into this year's durable count/sum/min/max. Never fails the caller."""
     try:
-        db.eval(_OBSERVE, 1, dist_key(), metric, repr(float(value)))
+        pipe = db.pipeline(transaction=False)
+        _observe_pipe(pipe, metric, float(value))
+        pipe.execute()
     except Exception:
         pass
 
 
 async def observe_async(db, metric: str, value: float) -> None:
     try:
-        await db.eval(_OBSERVE, 1, dist_key(), metric, repr(float(value)))
+        pipe = db.pipeline(transaction=False)
+        _observe_pipe(pipe, metric, float(value))
+        await pipe.execute()
     except Exception:
         pass
 
@@ -115,7 +119,12 @@ async def refresh_async(db, stream: str, group: str, dead: str) -> None:
             TOTALS.labels(year=year, counter=field).set(int(value))
     async for key in db.scan_iter(match=f"{DIST_PREFIX}*"):
         key = key.decode() if isinstance(key, bytes) else key
-        year = key.removeprefix(DIST_PREFIX)
+        year, _, kind = key.removeprefix(DIST_PREFIX).partition(":")
+        if kind in ("min", "max"):  # sorted set: member = metric, score = value
+            for metric, score in await db.zrange(key, 0, -1, withscores=True):
+                metric = metric.decode() if isinstance(metric, bytes) else metric
+                DIST.labels(year=year, metric=metric, stat=kind).set(float(score))
+            continue
         for field, value in (await db.hgetall(key)).items():
             field = field.decode() if isinstance(field, bytes) else field
             metric, _, stat = field.rpartition(":")
