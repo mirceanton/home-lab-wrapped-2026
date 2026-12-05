@@ -1,0 +1,20 @@
+[project]
+name = "homelab-wrapped"
+version = "0.1.0"
+description = "Spotify-Wrapped-style year in review for home-ops GitOps repos"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+api = ["fastapi==0.165.1", "uvicorn[standard]==0.55.0", "redis==8.2.0", "aio-pika==10.2.3", "httpx==0.29.0"]
+worker = ["pika==1.5.1", "redis==8.2.0"]
+
+[project.scripts]
+wrapped = "wrapped.cli:main"
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

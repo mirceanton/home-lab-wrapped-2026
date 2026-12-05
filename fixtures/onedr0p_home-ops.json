@@ -1,0 +1,243 @@
+{
+  "schema": 1,
+  "repo": "onedr0p/home-ops",
+  "year": 2026,
+  "generated_at": "2026-12-05T00:07:46+00:00",
+  "totals": {
+    "commits": 2609,
+    "bot_commits": 1796,
+    "human_commits": 813,
+    "bot_share": 69,
+    "authors": 8
+  },
+  "you": {
+    "name": "Devin Buhl",
+    "commits": 800,
+    "active_days": 221,
+    "longest_streak": 15
+  },
+  "top_artists": [
+    {
+      "name": "bot-ross[bot]",
+      "commits": 1432,
+      "bot": true
+    },
+    {
+      "name": "Devin Buhl",
+      "commits": 800,
+      "bot": false
+    },
+    {
+      "name": "renovate[bot]",
+      "commits": 364,
+      "bot": true
+    },
+    {
+      "name": "Steven Kreitzer",
+      "commits": 7,
+      "bot": false
+    },
+    {
+      "name": "Bogdan",
+      "commits": 2,
+      "bot": false
+    }
+  ],
+  "top_artist_is_bot": true,
+  "top_genres": [
+    {
+      "name": "o11y",
+      "commits": 172
+    },
+    {
+      "name": "kube-system",
+      "commits": 105
+    },
+    {
+      "name": "kritika-system",
+      "commits": 92
+    },
+    {
+      "name": "observability",
+      "commits": 88
+    },
+    {
+      "name": "network",
+      "commits": 78
+    }
+  ],
+  "on_repeat": [
+    {
+      "app": "kritika",
+      "commits": 92
+    },
+    {
+      "app": "kopiur",
+      "commits": 49
+    },
+    {
+      "app": "rook-ceph",
+      "commits": 42
+    },
+    {
+      "app": "victoria-metrics",
+      "commits": 42
+    },
+    {
+      "app": "volsync",
+      "commits": 31
+    },
+    {
+      "app": "cilium",
+      "commits": 27
+    }
+  ],
+  "most_bumped": [
+    {
+      "app": "kube-prometheus-stack",
+      "commits": 141
+    },
+    {
+      "app": "tuppr",
+      "commits": 122
+    },
+    {
+      "app": "miroir",
+      "commits": 68
+    },
+    {
+      "app": "kopiur",
+      "commits": 61
+    },
+    {
+      "app": "kritika",
+      "commits": 45
+    }
+  ],
+  "top_deps": [
+    {
+      "name": "kube-prometheus-stack",
+      "updates": 124
+    },
+    {
+      "name": "tuppr",
+      "updates": 90
+    },
+    {
+      "name": "konflate",
+      "updates": 73
+    },
+    {
+      "name": "miroir",
+      "updates": 68
+    },
+    {
+      "name": "kopiur",
+      "updates": 60
+    }
+  ],
+  "apps": {
+    "start": 43,
+    "end": 45,
+    "survivors": 30,
+    "new": 15,
+    "removed": 13,
+    "rebuilt": false,
+    "new_sample": [
+      "ceph-csi-drivers",
+      "cloudnative-pg",
+      "drm-exporter",
+      "gatus-sidecar",
+      "grafana-operator",
+      "gvisor",
+      "kopiur",
+      "kritika",
+      "miroir",
+      "onepassword-connect",
+      "plugin",
+      "prometheus-adapter",
+      "prometheus-operator-crds",
+      "talos-logs-relay",
+      "victoria-metrics"
+    ],
+    "removed_sample": [
+      "csi-driver-nfs",
+      "fluent-bit",
+      "flux-instance",
+      "gatus",
+      "grafana",
+      "keda",
+      "kopia",
+      "kube-prometheus-stack",
+      "onepassword",
+      "openebs",
+      "unpoller",
+      "victoria-logs",
+      "volsync"
+    ]
+  },
+  "night_owl": {
+    "commits": 12,
+    "pct": 2,
+    "latest": {
+      "time": "04:56",
+      "date": "15 Oct",
+      "subject": "chore(konflate): remove konflate (#11866)"
+    }
+  },
+  "peak": {
+    "day": "Sunday",
+    "hour": 10,
+    "commits": 23
+  },
+  "peak_hour": 10,
+  "busiest_month": {
+    "month": "November",
+    "commits": 111
+  },
+  "months": [
+    45,
+    99,
+    28,
+    69,
+    105,
+    63,
+    85,
+    41,
+    40,
+    111,
+    111,
+    3
+  ],
+  "hours": [
+    1,
+    0,
+    1,
+    3,
+    7,
+    22,
+    34,
+    68,
+    78,
+    74,
+    78,
+    62,
+    46,
+    43,
+    35,
+    25,
+    26,
+    44,
+    32,
+    41,
+    31,
+    31,
+    15,
+    3
+  ],
+  "weekend_pct": 30,
+  "personality": {
+    "name": "The Tinkerer",
+    "why": "No pattern, just vibes and kubectl"
+  }
+}

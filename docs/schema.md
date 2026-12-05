@@ -1,0 +1,26 @@
+# Wrapped JSON (schema 1)
+
+Produced by `wrapped.engine.report()`, cached by the API, consumed by the web player.
+See `fixtures/*.json` for real examples.
+
+| Field | Meaning | Card |
+|---|---|---|
+| `repo`, `year` | `owner/name`, calendar year | intro |
+| `totals.commits / bot_commits / human_commits / bot_share / authors` | non-merge commits in the year; bots = author matches `[bot]`, renovate, dependabot, flux... | total plays |
+| `you.name / commits / active_days / longest_streak` | "you" = the human with the most commits | intro, streak |
+| `top_artists[] {name, commits, bot}` | top 5 authors, bots included | top artist |
+| `top_artist_is_bot` | true when a bot out-committed every human | "your top artist wasn't you" |
+| `top_genres[] {name, commits}` | your commits per namespace folder | top genres |
+| `on_repeat[] {app, commits}` | apps you touched most | on repeat |
+| `most_bumped[] {app, commits}` | apps bots touched most | bot's favourites |
+| `top_deps[] {name, updates}` | names from bot commit subjects ("update X") | most played by the bot |
+| `apps.start / end / survivors / new / removed` | app counts on 1 Jan vs 31 Dec (ks.yaml / helmrelease.yaml dirs) | new releases / skipped tracks |
+| `apps.rebuilt` | fewer than 30% of today's apps existed on 1 Jan, so treat "new" as "rebuilt" | "you rebuilt everything" |
+| `apps.new_sample[] / removed_sample[]` | up to 24 names each | logo walls |
+| `night_owl.commits / pct / latest {time,date,subject}` | your commits 00:00 to 04:59 author-local time | night owl |
+| `peak {day, hour, commits}` | busiest weekday + hour slot | peak listening |
+| `busiest_month {month, commits}`, `months[12]`, `hours[24]` | your commits by month / hour | charts |
+| `weekend_pct` | share of your commits on Sat/Sun | |
+| `personality {name, why}` | Night Owl SRE / Delegator / Weekend Warrior / Nine-to-Fiver / Tinkerer | listening personality |
+
+Nullable: `you.name`, `night_owl.latest`, `peak`, `peak_hour`, `busiest_month` (empty year).
