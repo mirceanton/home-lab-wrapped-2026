@@ -1,0 +1,26 @@
+# Local stack: docker compose up --build --scale worker=3
+# then open http://localhost:8080 (web) or curl http://localhost:8000/api/wrapped
+services:
+  cache:
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.36.0
+    command: ["--proactor_threads=1", "--version_check=false"]
+  api:
+    build: {context: ., target: api}
+    environment:
+      REDIS_URL: redis://cache:6379/0
+      CLIENT_IP_HEADER: x-forwarded-for
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    ports: ["8000:8000"]
+    depends_on: [cache]
+  worker:
+    build: {context: ., target: worker}
+    environment:
+      REDIS_URL: redis://cache:6379/0
+    tmpfs: ["/scratch:size=2g,uid=65532"]
+    read_only: true
+    depends_on: [cache]
+  web:
+    build: {context: web}
+    ports: ["8080:8080"]
+    volumes: ["./web/nginx.dev.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on: [api]
