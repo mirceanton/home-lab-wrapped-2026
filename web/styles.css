@@ -920,3 +920,24 @@ input[aria-invalid="true"] { border-color: #ff86ad; }
 }
 .chip:hover { background: #ffffff1f; color: var(--paper); }
 @media (min-width: 1000px) and (min-height: 600px) { .demo-chips { margin-top: 14px; } }
+
+/* Motion helpers (see motion.js) */
+.ln { display: inline-block; overflow: hidden; vertical-align: top; padding: .08em 0 .1em; margin: -.08em 0 -.1em; }
+.ln.block { display: block; }
+.ln > span { display: inline-block; }
+.ln.block > span { display: block; }
+.player.ghost { pointer-events: none; }
+.samples { position: relative; }
+.samples .strike {
+  position: absolute; left: -2%; right: -2%; top: 50%;
+  height: max(3px, .8cqw); border-radius: 1cqw;
+  background: var(--accent); transform-origin: left center; transform: scaleX(0);
+}
+.terminal .caret { display: inline-block; width: .55em; height: 1.05em; margin-left: .1em; vertical-align: text-bottom; background: currentColor; }
+[data-theme="bot"] .story-art i:nth-child(2) {
+  background: repeating-radial-gradient(circle, #1a0a24 0 .9cqw, #2a1438 .9cqw 1.8cqw);
+}
+[data-theme="bot"] .story-art i:nth-child(2)::after {
+  content: ""; position: absolute; inset: 34%; border-radius: 50%; background: var(--shape-b);
+}
+.story-art i { will-change: transform; }
