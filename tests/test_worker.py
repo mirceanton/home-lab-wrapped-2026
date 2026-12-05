@@ -118,5 +118,5 @@ def test_tokens_per_generation_are_recorded(db, monkeypatch):
     m.USAGE.set({})
     w.add_art(db, "a/b", 2026, {"ai": {"persona": {}}})
     dist = db.hgetall(m.dist_key())
-    assert dist["tokens_art:count"] == "1" and float(dist["tokens_art:max"]) == 900
+    assert dist["tokens_art:count"] == "1" and db.zscore(m.dist_key() + ":max", "tokens_art") == 900
     assert dist["art_seconds:count"] == "1"

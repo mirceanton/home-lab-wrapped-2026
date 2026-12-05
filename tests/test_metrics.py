@@ -61,3 +61,12 @@ def test_observe_keeps_count_sum_min_max():
     year = m.dist_key().removeprefix(m.DIST_PREFIX)
     for stat, value in (("count", 3.0), ("sum", 46.5), ("min", 4.0), ("max", 30.0)):
         assert f'wrapped_year_dist{{metric="job_seconds",stat="{stat}",year="{year}"}} {value}' in text
+
+
+def test_no_lua_anywhere():
+    """Dragonfly's EVAL crashes on the cluster's CPU (no AVX), so the app must never script it."""
+    import pathlib
+    src = pathlib.Path(m.__file__).parent
+    for path in src.glob("*.py"):
+        text = path.read_text()
+        assert ".eval(" not in text and ".evalsha(" not in text and "register_script" not in text, path

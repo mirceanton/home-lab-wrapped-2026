@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       dragonfly:
-        image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.36.0
+        image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.1.0 # same version as the cluster
         options: --ulimit memlock=-1
         ports: ["6379:6379"]
     env:
