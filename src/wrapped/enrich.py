@@ -24,7 +24,7 @@ BASE_URL = os.environ.get("LLM_BASE_URL", "https://dashscope-intl.aliyuncs.com/c
 API_KEY = os.environ.get("LLM_API_KEY", "")
 MODEL = os.environ.get("LLM_MODEL", "qwen-flash")
 DAILY_TOKENS = int(os.environ.get("LLM_DAILY_TOKEN_BUDGET", 2_000_000))
-TIMEOUT = float(os.environ.get("LLM_TIMEOUT_SECONDS", 25))
+TIMEOUT = float(os.environ.get("LLM_TIMEOUT_SECONDS", 45))
 
 LINE_KEYS = ["total", "top_artist", "genres", "on_repeat", "bot_favourite", "apps", "night_owl", "peak", "summary"]
 URLISH = re.compile(r"https?://|www\.|\b[\w-]+\.(?:com|io|net|org|dev|sh|xyz|ru|cn)\b", re.I)
@@ -80,6 +80,8 @@ def enrich(report: dict, db) -> dict | None:
         r = httpx.post(f"{BASE_URL.rstrip('/')}/chat/completions", timeout=TIMEOUT,
                        headers={"Authorization": f"Bearer {API_KEY}"},
                        json={"model": MODEL, "temperature": 0.9, "max_tokens": 900,
+                             # Qwen 3.x thinks by default: slow, and it eats the output budget
+                             "enable_thinking": False,
                              "response_format": {"type": "json_object"},
                              "messages": [{"role": "system", "content": SYSTEM},
                                           {"role": "user", "content": json.dumps(_facts(report))}]})

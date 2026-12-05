@@ -85,6 +85,12 @@ async def github_meta(gh: httpx.AsyncClient, repo: str) -> dict:
         return {"full_name": repo, "size": 0}
     try:
         r = await gh.get(f"/repos/{repo}")
+        if r.status_code == 401 and "Authorization" in gh.headers:
+            # Revoked or rotated token: don't take the site down, fall back to anonymous (60/h)
+            log.warning("GITHUB_TOKEN rejected (401), retrying without it")
+            anon = gh.build_request("GET", f"/repos/{repo}")
+            del anon.headers["Authorization"]
+            r = await gh.send(anon)
     except httpx.HTTPError:
         raise HTTPException(503, "Couldn't reach GitHub, try again in a minute")
     if r.status_code == 404:
