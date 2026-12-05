@@ -11,13 +11,15 @@ services:
       CLIENT_IP_HEADER: x-forwarded-for
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       MEDIA_URL: ${MEDIA_URL:-}  # public base URL of your bucket; empty turns previews and video off
-      MEDIA_VERSION: dev  # same on the api and the renderer
+      MEDIA_VERSION: dev  # same on the api, worker and renderer
     ports: ["8000:8000"]
     depends_on: [cache]
   worker:
     build: {context: ., target: worker}
     environment:
       REDIS_URL: redis://cache:6379/0
+      MEDIA_URL: ${MEDIA_URL:-}  # set: queues the video as soon as a Wrapped is done
+      MEDIA_VERSION: dev
     tmpfs: ["/scratch:size=2g,uid=65532"]
     read_only: true
     depends_on: [cache]

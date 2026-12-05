@@ -18,6 +18,7 @@ import redis
 from prometheus_client import start_http_server
 
 from . import enrich as llm
+from . import media
 from . import metrics as m
 from . import settings as s
 from . import queue as q
@@ -74,6 +75,18 @@ def _record_tokens(db: redis.Redis, kind: str) -> None:
         m.observe(db, f"tokens_{kind}", tokens)
 
 
+def prerender(db: redis.Redis, repo: str, year: int) -> None:
+    """Queue the video and the first card's link preview now that the Wrapped is final, so the
+    video is rendering while its owner watches the story (the player's warm call is the fallback)."""
+    if not media.enabled():
+        return
+    try:
+        media.request_sync(db, "video", repo, year)
+        media.request_sync(db, "og", repo, year, 0)
+    except redis.RedisError:
+        log.warning("couldn't queue renders for %s %s", repo, year, exc_info=True)
+
+
 def run_job(db: redis.Redis, repo: str, year: int) -> None:
     m.USAGE.set({})
     os.makedirs(s.SCRATCH_DIR, exist_ok=True)
@@ -111,6 +124,7 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
                  time.monotonic() - t1, result["totals"]["commits"])
         if want_art:
             add_art(db, repo, year, result)
+        prerender(db, repo, year)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 

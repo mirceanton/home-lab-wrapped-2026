@@ -80,6 +80,23 @@ async def request(db, kind: str, repo: str, year: int, card: int = 0) -> bool:
     return True
 
 
+def request_sync(db, kind: str, repo: str, year: int, card: int = 0) -> bool:
+    """request() for the worker's blocking client: queue a render once a Wrapped is final."""
+    name = name_for(kind, card)
+    if db.exists(ready_key(repo, year, name)):
+        return False
+    if not db.set(pending_key(repo, year, name), "1", ex=PENDING_TTL, nx=True):
+        return False
+    if not db.exists(STREAM):
+        try:
+            db.xgroup_create(STREAM, GROUP, id="0", mkstream=True)
+        except Exception as e:
+            if "BUSYGROUP" not in str(e):
+                raise
+    db.xadd(STREAM, job(kind, repo, year, card), maxlen=MAXLEN, approximate=True)
+    return True
+
+
 async def ensure_group(db) -> None:
     try:
         await db.xgroup_create(STREAM, GROUP, id="0", mkstream=True)

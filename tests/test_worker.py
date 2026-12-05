@@ -120,3 +120,18 @@ def test_tokens_per_generation_are_recorded(db, monkeypatch):
     dist = db.hgetall(m.dist_key())
     assert dist["tokens_art:count"] == "1" and db.zscore(m.dist_key() + ":max", "tokens_art") == 900
     assert dist["art_seconds:count"] == "1"
+
+
+def test_finished_wrapped_queues_its_video_and_preview_once(db, monkeypatch):
+    from wrapped import media
+
+    monkeypatch.setattr(s, "MEDIA_URL", "https://media.example")
+    w.prerender(db, "a/b", 2026)
+    w.prerender(db, "a/b", 2026)  # a rerun while they're pending queues nothing new
+    jobs = [fields for _, fields in db.xrange(media.STREAM)]
+    assert jobs == [media.job("video", "a/b", 2026), media.job("og", "a/b", 2026, 0)]
+
+    monkeypatch.setattr(s, "MEDIA_URL", "")
+    db.delete(media.STREAM, media.pending_key("c/d", 2026, media.VIDEO))
+    w.prerender(db, "c/d", 2026)  # media off: nothing to render into
+    assert not db.exists(media.STREAM)

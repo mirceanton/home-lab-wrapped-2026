@@ -343,9 +343,9 @@ function showCard(target) {
   schedule();
 }
 
-// The video takes about a minute to render, about as long as the story. Queue it a few cards in
-// (not on load, so people who bounce cost nothing) and it's usually ready by the summary card.
-const VIDEO_WARM_CARD = 3;
+// The worker queues the video as soon as a Wrapped is done, so this is a no-op for fresh ones. It
+// covers Wrappeds whose video expired from the bucket: queue it on the first card.
+const VIDEO_WARM_CARD = 0;
 function warmVideo() {
   if (RENDER || !current || current.demo) return;
   const key = `${current.repo}/${current.year}`;
@@ -506,13 +506,25 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-const params = new URLSearchParams(location.search);
-if (params.has("demo")) start({ demo: params.get("demo") });
-else if (params.has("repo")) {
-  const card = Number.parseInt(params.get("card") ?? "0", 10);
-  start({
-    rawRepo: params.get("repo"),
-    rawYear: params.get("year") ?? DEFAULT_YEAR,
-    startCard: Number.isSafeInteger(card) && card > 0 ? card : 0,
+// GSAP loads async. The video renderer needs the motion, so in that mode it waits for it.
+function gsapLoaded() {
+  const script = document.querySelector('script[src*="/gsap"]');
+  if (window.gsap || !script) return Promise.resolve();
+  return new Promise((resolve) => {
+    script.addEventListener("load", resolve, { once: true });
+    script.addEventListener("error", resolve, { once: true });
   });
 }
+
+const params = new URLSearchParams(location.search);
+(RENDER === "video" ? gsapLoaded() : Promise.resolve()).then(() => {
+  if (params.has("demo")) start({ demo: params.get("demo") });
+  else if (params.has("repo")) {
+    const card = Number.parseInt(params.get("card") ?? "0", 10);
+    start({
+      rawRepo: params.get("repo"),
+      rawYear: params.get("year") ?? DEFAULT_YEAR,
+      startCard: Number.isSafeInteger(card) && card > 0 ? card : 0,
+    });
+  }
+});
