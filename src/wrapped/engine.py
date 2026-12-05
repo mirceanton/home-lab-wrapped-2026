@@ -78,6 +78,17 @@ def apps_at(repo: str, rev: str) -> set[tuple[str, str]]:
     return {a for a in found if a}
 
 
+def canonical_authors(commits: list[dict]) -> None:
+    """Merge spellings of the same name ("Mircea-Pavel ANTON" / "Mircea-Pavel Anton"),
+    keeping the most used spelling for display."""
+    spellings: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    for c in commits:
+        spellings[c["author"].casefold()][c["author"]] += 1
+    best = {k: v.most_common(1)[0][0] for k, v in spellings.items()}
+    for c in commits:
+        c["author"] = best[c["author"].casefold()]
+
+
 def read_commits(repo: str, year: int) -> list[dict]:
     since, until = f"{year}-01-01T00:00:00", f"{year + 1}-01-01T00:00:00"
     # --no-renames matters: rename detection needs blobs, which a blobless clone
@@ -90,6 +101,7 @@ def read_commits(repo: str, year: int) -> list[dict]:
         sha, author, date, subject = head.split("\x1f", 3)
         commits.append(dict(sha=sha, author=author.strip(), date=dt.datetime.fromisoformat(date),
                             subject=subject, files=[f for f in files if f], bot=is_bot(author)))
+    canonical_authors(commits)
     return commits
 
 

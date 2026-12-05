@@ -50,10 +50,12 @@ def test_report(tmp_path):
     commit(repo, ["kubernetes/apps/media/jellyfin/app/helmrelease.yaml"], "renovate[bot]", "2026-03-03T10:00:00+00:00")
     commit(repo, ["kubernetes/apps/media/jellyfin/app/helmrelease.yaml"], "renovate[bot]", "2026-03-04T10:00:00+00:00")
     subprocess.run(["git", "-C", repo, "rm", "-rq", "kubernetes/apps/media/plex"], check=True)
-    commit(repo, ["README.md"], "Me", "2026-03-03T23:00:00+00:00")
+    commit(repo, ["README.md"], "ME", "2026-03-03T23:00:00+00:00")
     r = report(repo, 2026, name="me/home-ops")
     assert r["totals"]["commits"] == 4 and r["totals"]["bot_share"] == 50
-    assert r["you"]["name"] == "Me" and r["you"]["longest_streak"] == 2
+    # "Me" and "ME" are one person: 2 commits, one entry in top_artists
+    assert r["you"]["name"] in ("Me", "ME") and r["you"]["commits"] == 2 and r["you"]["longest_streak"] == 2
+    assert sum(1 for a in r["top_artists"] if a["name"].casefold() == "me") == 1
     assert r["top_artist_is_bot"] is False  # 2 vs 2, first seen wins; at least not crashing
     assert r["apps"]["new_sample"] == ["jellyfin"] and r["apps"]["removed_sample"] == ["plex"]
     assert r["night_owl"]["commits"] == 1 and r["night_owl"]["latest"]["time"] == "02:30"
