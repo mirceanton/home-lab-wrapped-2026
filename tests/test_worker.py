@@ -80,3 +80,26 @@ def test_delayed_retry_waits(db, monkeypatch):
     time.sleep(0.6)
     worker.handle(*worker.next_job())
     assert done == ["a/later"] and db.xlen(q.STREAM) == 0
+
+
+def test_art_is_patched_in_after_done_and_totals_survive(db, monkeypatch):
+    from wrapped import enrich as llm
+    from wrapped import metrics as m
+
+    art = {"palette": ["#000000", "#ffffff"], "shapes": [], "motion": "pop"}
+    monkeypatch.setattr(llm, "persona_art", lambda result, _db: art)
+    result = {"totals": {"commits": 3}, "ai": {"persona": {"name": "The Tester", "why": "tests"}},
+              "art_status": "pending"}
+    db.set(s.result_key("a/b", 2026), "{}", ex=100)
+    w.add_art(db, "a/b", 2026, result)
+    import json
+    stored = json.loads(db.get(s.result_key("a/b", 2026)))
+    assert stored["art_status"] == "done"
+    assert stored["ai"]["persona"]["art"] == art
+    assert 0 < db.ttl(s.result_key("a/b", 2026)) <= 100  # TTL kept
+    assert db.hget(m.stats_key(), "art_generated") == "1"
+
+    monkeypatch.setattr(llm, "persona_art", lambda result, _db: (_ for _ in ()).throw(RuntimeError("x")))
+    w.add_art(db, "a/b", 2026, dict(result))
+    assert json.loads(db.get(s.result_key("a/b", 2026)))["art_status"] == "failed"
+    assert db.hget(m.stats_key(), "art_failed") == "1"

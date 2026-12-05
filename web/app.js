@@ -1,4 +1,4 @@
-import { buildCards, element, label } from "./cards.js";
+import { buildCards, element, label, replaceArt } from "./cards.js";
 import { animateCard, transition } from "./motion.js";
 
 const DEFAULT_YEAR = 2026;
@@ -253,6 +253,7 @@ async function start({ rawRepo, rawYear = DEFAULT_YEAR, demo }) {
     };
     if (!identity.repo || !identity.year) throw new Error("This Wrapped is missing its repository or year.");
     play(report, identity);
+    if (demo === undefined && report.art_status === "pending") waitForArt(identity);
   } catch (error) {
     if (activeRequest !== request) return;
     show(landing);
@@ -331,7 +332,32 @@ function showCard(target) {
   schedule();
 }
 
+// Persona art is generated after the Wrapped is ready. Poll for it quietly while the story plays;
+// until it lands (or if it never does) the card shows a fixed fallback emblem.
+let artWatch = 0;
+async function waitForArt({ repo, year }) {
+  const watch = ++artWatch;
+  const path = repo.split("/").map(encodeURIComponent).join("/");
+  for (let attempt = 0; attempt < 40; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    if (watch !== artWatch || player.hidden) return;
+    let body;
+    try {
+      body = await requestJSON(`${API}/${path}?year=${year}`);
+    } catch {
+      continue;
+    }
+    if (watch !== artWatch) return;
+    const result = body?.status === "done" ? body.result : null;
+    if (!result || result.art_status === "pending") continue;
+    const svg = result.art_status === "done" ? replaceArt(cards, result.ai?.persona?.art) : null;
+    if (svg && cards[index]?.theme === "personality") entrance?.addArt?.(svg);
+    return;
+  }
+}
+
 function play(report, identity) {
+  artWatch++;
   cards = buildCards(report, identity);
   paused = motion.matches;
   segments = cards.map(() => element("i"));
