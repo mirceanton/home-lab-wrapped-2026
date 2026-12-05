@@ -55,7 +55,8 @@ async def lifespan(app: FastAPI):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "homelab-wrapped"}
     if s.GITHUB_TOKEN:
         headers["Authorization"] = f"Bearer {s.GITHUB_TOKEN}"
-    app.state.gh = httpx.AsyncClient(base_url="https://api.github.com", headers=headers, timeout=10)
+    app.state.gh = httpx.AsyncClient(base_url="https://api.github.com", headers=headers, timeout=10,
+                                     follow_redirects=True)  # renamed repos answer 301
     yield
     await app.state.gh.aclose()
     await app.state.db.aclose()
@@ -84,13 +85,13 @@ async def github_meta(gh: httpx.AsyncClient, repo: str) -> dict:
     if s.SKIP_GITHUB_CHECK:
         return {"full_name": repo, "size": 0}
     try:
-        r = await gh.get(f"/repos/{repo}")
+        r = await gh.get(f"/repos/{repo}", follow_redirects=True)
         if r.status_code == 401 and "Authorization" in gh.headers:
             # Revoked or rotated token: don't take the site down, fall back to anonymous (60/h)
             log.warning("GITHUB_TOKEN rejected (401), retrying without it")
             anon = gh.build_request("GET", f"/repos/{repo}")
             del anon.headers["Authorization"]
-            r = await gh.send(anon)
+            r = await gh.send(anon, follow_redirects=True)
     except httpx.HTTPError:
         raise HTTPException(503, "Couldn't reach GitHub, try again in a minute")
     if r.status_code == 404:
