@@ -160,6 +160,7 @@ async def _submit(body: Submit, req: Request):
     if claimed:
         await q.enqueue_async(db, q.job_fields(repo, year, enqueued_at=time.time()))
         await db.hincrby(m.stats_key(), "submitted", 1)
+        await m.observe_async(db, "queue_depth", depth + 1)
         log.info("queued %s %s", repo, year)
     return JSONResponse(await current(db, repo, year), status_code=202)
 

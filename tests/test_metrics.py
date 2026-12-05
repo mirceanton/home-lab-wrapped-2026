@@ -44,3 +44,20 @@ def test_enqueue_recreates_group_after_wipe():
 
     groups = asyncio.run(run())
     assert [g["name"] for g in groups] in ([b"workers"], ["workers"])
+
+
+def test_observe_keeps_count_sum_min_max():
+    async def run():
+        db = aredis.Redis.from_url(URL)
+        await db.flushdb()
+        for v in (12.5, 4, 30):
+            await m.observe_async(db, "job_seconds", v)
+        await m.refresh_async(db, q.STREAM, q.GROUP, q.DEAD)
+        await db.flushdb()
+        await db.aclose()
+
+    asyncio.run(run())
+    text = generate_latest().decode()
+    year = m.dist_key().removeprefix(m.DIST_PREFIX)
+    for stat, value in (("count", 3.0), ("sum", 46.5), ("min", 4.0), ("max", 30.0)):
+        assert f'wrapped_year_dist{{metric="job_seconds",stat="{stat}",year="{year}"}} {value}' in text

@@ -103,3 +103,20 @@ def test_art_is_patched_in_after_done_and_totals_survive(db, monkeypatch):
     w.add_art(db, "a/b", 2026, dict(result))
     assert json.loads(db.get(s.result_key("a/b", 2026)))["art_status"] == "failed"
     assert db.hget(m.stats_key(), "art_failed") == "1"
+
+
+def test_tokens_per_generation_are_recorded(db, monkeypatch):
+    from wrapped import enrich as llm
+    from wrapped import metrics as m
+
+    def fake_art(result, _db):
+        m.USAGE.get()["art"] = 900  # what _chat does with the response's usage
+        return {"palette": ["#000000", "#ffffff"], "shapes": [], "motion": "pop"}
+
+    monkeypatch.setattr(llm, "persona_art", fake_art)
+    db.set(s.result_key("a/b", 2026), "{}", ex=100)
+    m.USAGE.set({})
+    w.add_art(db, "a/b", 2026, {"ai": {"persona": {}}})
+    dist = db.hgetall(m.dist_key())
+    assert dist["tokens_art:count"] == "1" and float(dist["tokens_art:max"]) == 900
+    assert dist["art_seconds:count"] == "1"
