@@ -141,24 +141,29 @@ export function summaryCard(identity, stats, element, caption) {
     }
   });
 
+  // The video is rendered by the server (it usually started a few cards ago) and stored in the media
+  // bucket. Poll until it exists, then hand the download to the browser: the file is served as an
+  // attachment, so navigating to it downloads it instead of leaving the page.
   video.addEventListener("click", async () => {
-    message.textContent = "Rendering your video. This takes about a minute…";
     video.disabled = true;
+    message.textContent = "Preparing your video. This takes about a minute…";
+    const path = identity.repo.split("/").map(encodeURIComponent).join("/");
+    const url = `/s/${path}/${identity.year}/wrapped.mp4`;
     try {
-      const path = identity.repo.split("/").map(encodeURIComponent).join("/");
-      const response = await fetch(`/s/${path}/${identity.year}/wrapped.mp4`, { signal: AbortSignal.timeout(240_000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const url = URL.createObjectURL(await response.blob());
-      const link = element("a");
-      link.href = url;
-      link.download = `${identity.repo.replace("/", "-")}-${identity.year}-wrapped.mp4`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-      message.textContent = "";
-    } catch {
-      message.textContent = "Couldn’t render the video. Try again in a moment.";
+      for (let attempt = 0; attempt < 60; attempt++) {
+        const response = await fetch(url, { redirect: "manual", cache: "no-store" });
+        if (response.type === "opaqueredirect" || response.status === 302) {
+          window.location.assign(url);
+          message.textContent = "";
+          return;
+        }
+        if (response.status === 429) throw new Error("Easy there. Try again in an hour.");
+        if (response.status !== 202) throw new Error("Couldn’t make the video. Try again in a moment.");
+        await new Promise((resolve) => setTimeout(resolve, 4_000));
+      }
+      throw new Error("The video is taking longer than usual. Try again in a minute.");
+    } catch (error) {
+      message.textContent = error.message || "Couldn’t make the video. Try again in a moment.";
     } finally {
       video.disabled = false;
     }

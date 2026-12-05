@@ -6,6 +6,12 @@ POST /api/wrapped {"repo": "owner/name" | "https://github.com/owner/name", "year
   400 bad input · 404 not a public repo · 413 too big · 429 rate limited · 503 queue full
 GET /api/wrapped/{owner}/{name}?year=2026
   {"status": "queued" | "running" | "done" | "failed" | "unknown", "step"?, "error"?, "result"?}
+
+Sharing (see media.py; the renderer does the rendering, nothing here starts a browser):
+GET  /s/{owner}/{name}/{year}/{card}         Open Graph tags for crawlers, then the player at that card
+POST /s/{owner}/{name}/{year}/{card}/warm    queue that card's link preview (202)
+POST /s/{owner}/{name}/{year}/wrapped.mp4/warm  queue the video (202)
+GET  /s/{owner}/{name}/{year}/wrapped.mp4    302 to the video once it exists, else 202 {"status"} and queue it
 """
 from __future__ import annotations
 
@@ -18,11 +24,12 @@ import time
 import httpx
 import redis.asyncio as aredis
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from . import settings as s
+from . import media
 from . import metrics as m
 from . import queue as q
 
@@ -171,11 +178,96 @@ async def status(owner: str, name: str, req: Request, year: int = s.CURRENT_YEAR
     return await current(req.app.state.db, repo, year)
 
 
+def base_url(req: Request) -> str:
+    if s.PUBLIC_URL:
+        return s.PUBLIC_URL
+    proto = req.headers.get("x-forwarded-proto", req.url.scheme).split(",")[0].strip()
+    host = req.headers.get("x-forwarded-host", req.headers.get("host", "")).split(",")[0].strip()
+    return f"{proto}://{host}"
+
+
+def share_target(owner: str, name: str, year: int, card: int = 0) -> tuple[str, int, int]:
+    if not 0 <= card < media.MAX_CARDS:
+        raise HTTPException(404, "No such card")
+    return parse_repo(f"{owner}/{name}"), check_year(year), card
+
+
+async def cached_report(db, repo: str, year: int) -> dict | None:
+    raw = await db.get(s.result_key(repo, year))
+    return json.loads(raw) if raw else None
+
+
+async def queue_render(req: Request, kind: str, repo: str, year: int, card: int = 0) -> str:
+    """ready | rendering | limited | off. Rate limited per client IP, but only for new renders."""
+    db = req.app.state.db
+    if not media.enabled():
+        return "off"
+    state = await media.state(db, repo, year, media.name_for(kind, card))
+    if state != "missing":
+        return state
+    if await cached_report(db, repo, year) is None:
+        raise HTTPException(404, "That Wrapped isn't cached any more")
+    key = f"wrapped:rl:render:{client_ip(req)}"
+    cost = 5 if kind == "video" else 1
+    n = await db.incrby(key, cost)
+    if n == cost:
+        await db.expire(key, 3600)
+    if n > s.RENDER_RATE_PER_HOUR:
+        return "limited"
+    await media.request(db, kind, repo, year, card)
+    return "rendering"
+
+
+@app.get("/s/{owner}/{name}/{year}/{card:int}", response_class=HTMLResponse)
+async def share(owner: str, name: str, year: int, card: int, req: Request):
+    repo, year, card = share_target(owner, name, year, card)
+    db = req.app.state.db
+    report = await cached_report(db, repo, year)
+    image = None
+    if report is not None:
+        if media.enabled() and await media.state(db, repo, year, media.og_name(card)) == "ready":
+            image = media.public_url(repo, year, media.og_name(card))
+        else:
+            image = f"{base_url(req)}/assets/og.png"  # generic until this card's preview is rendered
+            if media.enabled():  # a crawler is asking: have the real one ready for the next
+                await media.request(db, "og", repo, year, card)
+    # Unknown or expired: still send people on, the player builds it fresh.
+    return HTMLResponse(media.share_page(base_url(req), repo, year, card, report, image),
+                        headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.post("/s/{owner}/{name}/{year}/{card:int}/warm", status_code=202)
+async def warm_card(owner: str, name: str, year: int, card: int, req: Request):
+    repo, year, card = share_target(owner, name, year, card)
+    return {"status": await queue_render(req, "og", repo, year, card)}
+
+
+@app.post("/s/{owner}/{name}/{year}/wrapped.mp4/warm", status_code=202)
+async def warm_video(owner: str, name: str, year: int, req: Request):
+    """The player calls this a few cards in, so the video is usually ready by the summary card."""
+    repo, year, _ = share_target(owner, name, year)
+    return {"status": await queue_render(req, "video", repo, year)}
+
+
+@app.get("/s/{owner}/{name}/{year}/wrapped.mp4")
+async def video(owner: str, name: str, year: int, req: Request):
+    repo, year, _ = share_target(owner, name, year)
+    state = await queue_render(req, "video", repo, year)
+    if state == "ready":
+        return RedirectResponse(media.public_url(repo, year, media.VIDEO), status_code=302)
+    if state == "off":
+        raise HTTPException(404, "Videos are off")
+    if state == "limited":
+        raise HTTPException(429, "Easy there. Try again in an hour")
+    return JSONResponse({"status": state}, status_code=202)
+
+
 @app.get("/metrics", include_in_schema=False)
 async def metrics(req: Request):
     """Prometheus scrape target. Not routed publicly: the gateway only forwards /api/."""
     try:
         await m.refresh_async(req.app.state.db, q.STREAM, q.GROUP, q.DEAD)
+        m.RENDER_QUEUE.set(await req.app.state.db.xlen(media.STREAM))
     except Exception as e:  # still serve process metrics if Dragonfly is down
         log.warning("metrics refresh failed: %s", e)
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

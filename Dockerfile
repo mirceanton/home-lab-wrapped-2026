@@ -20,13 +20,11 @@ RUN mkdir /scratch && chown 65532 /scratch
 USER 65532
 CMD ["python", "-m", "wrapped.worker"]
 
-# Headless Chromium + ffmpeg: renders share previews, per-card PNGs and the video. /data should be a volume.
+# Headless Chromium + ffmpeg: renders link previews and the video from the render queue, uploads them to R2.
 FROM base AS renderer
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers DATA_DIR=/data
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
     && pip install ".[renderer]" && playwright install --with-deps chromium \
-    && rm -rf /var/lib/apt/lists/* \
-    && mkdir /data && chown 65532 /data
+    && rm -rf /var/lib/apt/lists/*
 USER 65532
-EXPOSE 8001
 CMD ["python", "-m", "wrapped.renderer"]

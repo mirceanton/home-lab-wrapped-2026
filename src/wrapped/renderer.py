@@ -1,58 +1,52 @@
-"""Renderer: share pages with link previews, per-card PNGs, and the full video.
+"""Renderer: takes render jobs from the wrapped:renders stream, renders, uploads to the media bucket.
 
-GET  /s/{owner}/{name}/{year}/{card}            HTML with Open Graph tags, then sends people to the player at that card
-POST /s/{owner}/{name}/{year}/{card}/warm       start rendering that card in the background (202)
-GET  /s/{owner}/{name}/{year}/{card}/og.png     1200x630 link preview image
-GET  /s/{owner}/{name}/{year}/{card}/image.png  1080x1920 story-sized PNG of the card
-GET  /s/{owner}/{name}/{year}/wrapped.mp4       the whole story as a 1080x1920 video (renders on first request)
-
-It drives the real web player in headless Chromium (?render=png|video), so the output matches what
-people see. The API is never called: the browser's /api/wrapped requests are answered from the cached
-result in Redis. Only Wrappeds that already exist are rendered, nothing here enqueues work.
-
-Everything rendered lands in DATA_DIR/{owner}/{name}/{year}/ and is kept for the life of the volume,
-including result.json, so a shared link still works after the Redis result has expired.
+Jobs come from the api (see media.py): a link preview for one card (og) or the whole story as a
+video. It drives the real web player in headless Chromium (?render=png|video), so the output
+matches what people see, and answers the player's /api/wrapped calls from the cached result.
+Output goes to an S3-compatible bucket (Cloudflare R2) that serves it publicly; nothing is kept
+on the pod, so it scales from 0 like the workers (KEDA on the stream's lag). One job at a time.
 """
 from __future__ import annotations
 
 import asyncio
 import base64
-import contextlib
 import html
 import json
 import logging
+import os
 import re
 import shutil
+import signal
 import tempfile
 import time
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 import redis.asyncio as aredis
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from prometheus_client import start_http_server
 
+from . import media
+from . import metrics as m
 from . import settings as s
-from .api import check_year, client_ip, parse_repo
 
 log = logging.getLogger("wrapped.renderer")
 
 VIEWPORT = {"width": 540, "height": 960}  # 9:16 so the player takes its phone layout; 2x for PNGs
-OG_SIZE = {"width": 1200, "height": 630}
-MAX_CARDS = 30
+OG_SIZE = media.OG_SIZE
 CARD_SECONDS = 5  # keep in step with CARD_DURATION in web/app.js
 CDN = "https://cdnjs.cloudflare.com/"  # GSAP, only needed for the animated video
 FALLBACK_BG = "#17092b"
+CLAIM_IDLE_MS = 10 * 60 * 1000  # a renderer that died mid-video leaves its job for another
 
-background: set[asyncio.Task] = set()
+
+class Skip(Exception):
+    """Nothing to render (Wrapped expired, no such card): drop the job."""
 
 
 class Renderer:
     def __init__(self):
         self.pw = None
         self.browser = None
-        self.slots = asyncio.Semaphore(s.RENDER_CONCURRENCY)
-        self.inflight: dict[Path, asyncio.Task] = {}
 
     async def start(self) -> None:
         from playwright.async_api import async_playwright
@@ -65,15 +59,6 @@ class Renderer:
             await self.browser.close()
         if self.pw:
             await self.pw.stop()
-
-    async def once(self, target: Path, make):
-        """One render per output file at a time; everyone asking for it meanwhile waits for the same one."""
-        task = self.inflight.get(target)
-        if task is None:
-            task = asyncio.create_task(make())
-            self.inflight[target] = task
-            task.add_done_callback(lambda _: self.inflight.pop(target, None))
-        return await asyncio.shield(task)
 
     def player_url(self, repo: str, year: int, mode: str, card: int | None = None) -> str:
         query = {"render": mode, "repo": repo, "year": year}
@@ -107,24 +92,23 @@ class Renderer:
         await ctx.route("**/*", handle)
         return ctx
 
-    async def card_pngs(self, repo: str, year: int, card: int, report: dict) -> tuple[bytes, bytes]:
-        """(story PNG, link-preview PNG) for one card."""
-        async with self.slots:
-            ctx = await self.context(report, repo, year, viewport=VIEWPORT, device_scale_factor=2,
-                                     reduced_motion="reduce")  # reduced motion: the card appears settled
-            try:
-                page = await ctx.new_page()
-                await page.goto(self.player_url(repo, year, "png", card), wait_until="load")
-                await page.wait_for_function("window.__wrapped?.ready === true", timeout=s.RENDER_TIMEOUT * 1000)
-                if card >= await page.evaluate("window.__wrapped.count"):
-                    raise IndexError(card)
-                await page.evaluate("document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 400)))")
-                bg = await page.evaluate(
-                    "getComputedStyle(document.getElementById('player')).getPropertyValue('--bg').trim()")
-                story = await page.locator("#player").screenshot(type="png")
-            finally:
-                await ctx.close()
-            return story, await self.preview(repo, year, story, bg if re.fullmatch(r"#[0-9a-fA-F]{3,8}", bg or "") else FALLBACK_BG)
+    async def og(self, repo: str, year: int, card: int, report: dict) -> bytes:
+        """The 1200x630 link preview for one card: the card as people see it, next to a title."""
+        ctx = await self.context(report, repo, year, viewport=VIEWPORT, device_scale_factor=2,
+                                 reduced_motion="reduce")  # reduced motion: the card appears settled
+        try:
+            page = await ctx.new_page()
+            await page.goto(self.player_url(repo, year, "png", card), wait_until="load")
+            await page.wait_for_function("window.__wrapped?.ready === true", timeout=s.RENDER_TIMEOUT * 1000)
+            if card >= await page.evaluate("window.__wrapped.count"):
+                raise IndexError(card)
+            await page.evaluate("document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 400)))")
+            bg = await page.evaluate(
+                "getComputedStyle(document.getElementById('player')).getPropertyValue('--bg').trim()")
+            story = await page.locator("#player").screenshot(type="png")
+        finally:
+            await ctx.close()
+        return await self.preview(repo, year, story, bg if re.fullmatch(r"#[0-9a-fA-F]{3,8}", bg or "") else FALLBACK_BG)
 
     async def preview(self, repo: str, year: int, story: bytes, bg: str) -> bytes:
         """The story PNG next to a title, on the card's own colour: link previews are landscape."""
@@ -161,273 +145,186 @@ class Renderer:
 
     async def video(self, repo: str, year: int, report: dict, out: Path) -> None:
         """Records the player playing itself, then re-encodes it as H.264 that phones and socials accept."""
-        async with self.slots:
-            tmp = Path(tempfile.mkdtemp(prefix="video-", dir=out.parent))
+        tmp = Path(tempfile.mkdtemp(prefix="video-", dir=out.parent))
+        try:
+            ctx = await self.context(report, repo, year, viewport=VIEWPORT, record_video_dir=str(tmp),
+                                     record_video_size=VIEWPORT, allow_cdn=True)
             try:
-                ctx = await self.context(report, repo, year, viewport=VIEWPORT, record_video_dir=str(tmp),
-                                         record_video_size=VIEWPORT, allow_cdn=True)
-                try:
-                    page = await ctx.new_page()
-                    opened = time.monotonic()
-                    await page.goto(self.player_url(repo, year, "video"), wait_until="load")
-                    await page.wait_for_function("window.__wrapped?.ready === true", timeout=s.RENDER_TIMEOUT * 1000)
-                    await page.evaluate("document.fonts.ready")
-                    started = time.monotonic() - opened
-                    count = await page.evaluate("window.__wrapped.count")
-                    await page.wait_for_function("window.__wrapped.index === window.__wrapped.count - 1",
-                                                 timeout=(count * CARD_SECONDS + 30) * 1000)
-                    await asyncio.sleep(3)  # let the last card land and hold
-                finally:
-                    await ctx.close()  # finishes the recording
-                raw = next(tmp.glob("*.webm"))
-                ffmpeg = await asyncio.create_subprocess_exec(
-                    "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{max(started - .3, 0):.2f}", "-i", str(raw),
-                    "-vf", "fps=30,scale=1080:1920:flags=lanczos", "-c:v", "libx264", "-preset", "veryfast",
-                    "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", str(tmp / "out.mp4"),
-                    stderr=asyncio.subprocess.PIPE)
-                _, err = await ffmpeg.communicate()
-                if ffmpeg.returncode:
-                    raise RuntimeError(f"ffmpeg failed: {err.decode(errors='replace')[:300]}")
-                (tmp / "out.mp4").replace(out)
+                page = await ctx.new_page()
+                opened = time.monotonic()
+                await page.goto(self.player_url(repo, year, "video"), wait_until="load")
+                await page.wait_for_function("window.__wrapped?.ready === true", timeout=s.RENDER_TIMEOUT * 1000)
+                await page.evaluate("document.fonts.ready")
+                started = time.monotonic() - opened
+                count = await page.evaluate("window.__wrapped.count")
+                await page.wait_for_function("window.__wrapped.index === window.__wrapped.count - 1",
+                                             timeout=(count * CARD_SECONDS + 30) * 1000)
+                await asyncio.sleep(3)  # let the last card land and hold
             finally:
-                shutil.rmtree(tmp, ignore_errors=True)
+                await ctx.close()  # finishes the recording
+            raw = next(tmp.glob("*.webm"))
+            ffmpeg = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{max(started - .3, 0):.2f}", "-i", str(raw),
+                "-vf", "fps=30,scale=1080:1920:flags=lanczos", "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", str(tmp / "out.mp4"),
+                stderr=asyncio.subprocess.PIPE)
+            _, err = await ffmpeg.communicate()
+            if ffmpeg.returncode:
+                raise RuntimeError(f"ffmpeg failed: {err.decode(errors='replace')[:300]}")
+            (tmp / "out.mp4").replace(out)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
-renderer = Renderer()
+class Store:
+    """The media bucket. boto3 is blocking, so uploads run in a thread. The token can only read and
+    write objects in this one bucket, so nothing here lists or creates buckets."""
+
+    def __init__(self):
+        import boto3
+        from botocore.config import Config
+        self.client = boto3.client("s3", endpoint_url=s.S3_ENDPOINT, aws_access_key_id=s.S3_ACCESS_KEY_ID,
+                                   aws_secret_access_key=s.S3_SECRET_ACCESS_KEY, region_name="auto",
+                                   config=Config(retries={"max_attempts": 3, "mode": "standard"}))
+
+    async def put(self, key: str, body: bytes, content_type: str, download_name: str | None = None) -> None:
+        extra = {"ContentType": content_type, "CacheControl": "public, max-age=31536000, immutable"}
+        if download_name:  # links to the video download it instead of playing it in a tab
+            extra["ContentDisposition"] = f'attachment; filename="{download_name}"'
+        await asyncio.to_thread(self.client.put_object, Bucket=s.S3_BUCKET, Key=key, Body=body, **extra)
 
 
-@contextlib.asynccontextmanager
-async def lifespan(app: FastAPI):
-    Path(s.DATA_DIR).mkdir(parents=True, exist_ok=True)
-    app.state.db = aredis.Redis.from_url(s.REDIS_URL)
-    await renderer.start()
-    yield
-    await renderer.stop()
-    await app.state.db.aclose()
-
-
-app = FastAPI(title="homelab-wrapped-renderer", lifespan=lifespan, docs_url=None, redoc_url=None)
-
-
-def folder(repo: str, year: int) -> Path:
-    root = Path(s.DATA_DIR).resolve()
-    path = (root / repo / str(year)).resolve()
-    if root not in path.parents:  # parse_repo already restricts the characters; belt and braces
-        raise HTTPException(400, "Bad repo")
-    return path
-
-
-def target(owner: str, name: str, year: int) -> tuple[str, int, Path]:
-    repo, year = parse_repo(f"{owner}/{name}"), check_year(year)
-    return repo, year, folder(repo, year)
-
-
-def check_card(card: int) -> int:
-    if not 0 <= card < MAX_CARDS:
-        raise HTTPException(404, "No such card")
-    return card
-
-
-async def load_report(db, repo: str, year: int, where: Path) -> dict | None:
-    """The Wrapped: from Redis, else from the copy kept next to the PNGs (put back into Redis for the player)."""
-    raw = await db.get(s.result_key(repo, year))
-    if raw:
-        return json.loads(raw)
-    kept = where / "result.json"
-    if kept.exists():
-        raw = kept.read_text()
-        await db.set(s.result_key(repo, year), raw, ex=s.RESULT_TTL, nx=True)
-        return json.loads(raw)
-    return None
-
-
-async def settled_report(db, repo: str, year: int, where: Path) -> dict:
-    """Like load_report, but wait for the persona art so it isn't frozen into a PNG as the placeholder."""
+async def settled_report(db, repo: str, year: int) -> dict:
+    """The cached Wrapped, once its persona art has landed (so it isn't frozen in as the placeholder)."""
     deadline = time.monotonic() + 90
     while True:
-        report = await load_report(db, repo, year, where)
-        if report is None:
-            raise HTTPException(404, "That Wrapped isn't cached any more")
-        if report.get("art_status") != "pending":
+        raw = await db.get(s.result_key(repo, year))
+        if not raw:
+            raise Skip("not cached any more")
+        report = json.loads(raw)
+        if report.get("art_status") != "pending" or time.monotonic() > deadline:
             return report
-        if time.monotonic() > deadline:
-            raise HTTPException(503, "Still pressing the vinyl, try again in a minute")
         await asyncio.sleep(3)
 
 
-async def allow_render(req: Request, cost: int = 1) -> None:
-    db = req.app.state.db
-    key = f"wrapped:rl:render:{client_ip(req)}"
-    n = await db.incrby(key, cost)
-    if n == cost:
-        await db.expire(key, 3600)
-    if n > s.RENDER_RATE_PER_HOUR:
-        raise HTTPException(429, "Easy there. Try again in an hour")
-
-
-def keep(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(path.name + ".part")
-    partial.write_bytes(data)
-    partial.replace(path)  # never leave half a file where a crawler might read it
-
-
-async def ensure_card(req: Request, repo: str, year: int, card: int, where: Path) -> None:
-    """Make sure card-N.png and og-N.png exist on the volume."""
-    story, og = where / f"card-{card}.png", where / f"og-{card}.png"
-    if story.exists() and og.exists():
-        return
-    await allow_render(req)
-
-    async def make():
-        report = await settled_report(req.app.state.db, repo, year, where)
+async def render_job(db, renderer: Renderer, store: Store, fields: dict) -> None:
+    kind, repo, year, card = fields["kind"], fields["repo"], int(fields["year"]), int(fields.get("card", 0))
+    if kind not in ("og", "video"):
+        raise Skip(f"unknown kind {kind!r}")
+    name = media.name_for(kind, card)
+    report = await settled_report(db, repo, year)
+    started = time.monotonic()
+    if kind == "og":
         try:
-            png, preview = await asyncio.wait_for(renderer.card_pngs(repo, year, card, report),
-                                                  s.RENDER_TIMEOUT * 2)
+            png = await asyncio.wait_for(renderer.og(repo, year, card, report), s.RENDER_TIMEOUT * 2)
         except IndexError:
-            raise HTTPException(404, "No such card")
-        except Exception:
-            log.exception("render failed for %s %s card %d", repo, year, card)
-            raise HTTPException(502, "Couldn't render that card")
-        keep(story, png)
-        keep(og, preview)
-        if not (where / "result.json").exists():
-            keep(where / "result.json", json.dumps(report).encode())
-        log.info("rendered %s %s card %d", repo, year, card)
-
-    await renderer.once(story, make)
-
-
-def base_url(req: Request) -> str:
-    if s.PUBLIC_URL:
-        return s.PUBLIC_URL
-    proto = req.headers.get("x-forwarded-proto", req.url.scheme).split(",")[0].strip()
-    host = req.headers.get("x-forwarded-host", req.headers.get("host", "")).split(",")[0].strip()
-    return f"{proto}://{host}"
-
-
-def describe(report: dict | None) -> str:
-    totals = (report or {}).get("totals") or {}
-    commits, bots = totals.get("commits"), totals.get("bot_share")
-    line = ""
-    if isinstance(commits, int) and commits > 0:
-        line = f"{commits:,} commits"
-        if isinstance(bots, (int, float)) and 0 <= bots <= 100:
-            line += f", {bots:g}% from bots"
-        line += ". "
-    return f"{line}Make your own Homelab Wrapped and tag @mirceanton."
-
-
-def share_page(base: str, repo: str, year: int, card: int, report: dict | None) -> str:
-    me = f"{base}/s/{quote(repo)}/{year}/{card}"
-    player = f"/?{urlencode({'repo': repo, 'year': year, 'card': card})}"
-    title = f"{repo} · {year} Homelab Wrapped"
-    tags = {
-        "og:type": "website", "og:site_name": "Homelab Wrapped", "og:title": title,
-        "og:description": describe(report), "og:url": me, "twitter:card": "summary_large_image",
-        "twitter:title": title, "twitter:description": describe(report),
-    }
-    if report is not None:
-        image = f"{me}/og.png"
-        tags |= {"og:image": image, "og:image:type": "image/png", "og:image:width": str(OG_SIZE["width"]),
-                 "og:image:height": str(OG_SIZE["height"]), "og:image:alt": f"{repo}, {year} Homelab Wrapped",
-                 "twitter:image": image}
-    meta = "\n".join(
-        f'<meta {"name" if k.startswith("twitter:") else "property"}="{k}" content="{html.escape(v, quote=True)}">'
-        for k, v in tags.items())
-    return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>{html.escape(title)}</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="{html.escape(describe(report), quote=True)}">
-{meta}
-<meta http-equiv="refresh" content="0;url={html.escape(player, quote=True)}">
-</head><body><p><a href="{html.escape(player, quote=True)}">Open {html.escape(title)}</a></p></body></html>"""
-
-
-@app.get("/s/{owner}/{name}/{year}/{card:int}")
-async def page(owner: str, name: str, year: int, card: int, req: Request):
-    repo, year, where = target(owner, name, year)
-    check_card(card)
-    report = await load_report(req.app.state.db, repo, year, where)
-    # Unknown or expired: still send them on, the player will build it fresh.
-    return HTMLResponse(share_page(base_url(req), repo, year, card, report),
-                        headers={"Cache-Control": "public, max-age=300"})
-
-
-@app.post("/s/{owner}/{name}/{year}/{card:int}/warm", status_code=202)
-async def warm(owner: str, name: str, year: int, card: int, req: Request):
-    repo, year, where = target(owner, name, year)
-    check_card(card)
-    if await load_report(req.app.state.db, repo, year, where) is None:
-        raise HTTPException(404, "That Wrapped isn't cached any more")
-
-    async def go():
+            raise Skip(f"no card {card}")
+        await store.put(media.object_key(repo, year, name), png, "image/png")
+    else:
+        scratch = Path(tempfile.mkdtemp(prefix="render-"))
         try:
-            await ensure_card(req, repo, year, card, where)
-        except HTTPException as e:
-            log.info("warm %s %s card %d: %s", repo, year, card, e.detail)
+            out = scratch / "wrapped.mp4"
+            await asyncio.wait_for(renderer.video(repo, year, report, out),
+                                   s.RENDER_TIMEOUT + media.MAX_CARDS * CARD_SECONDS)
+            await store.put(media.object_key(repo, year, name), out.read_bytes(), "video/mp4",
+                            download_name=f"{repo.replace('/', '-')}-{year}-wrapped.mp4")
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+    await db.set(media.ready_key(repo, year, name), "1", ex=s.MEDIA_TTL)
+    m.RENDER_SECONDS.labels(kind=kind).observe(time.monotonic() - started)
+    log.info("rendered %s %s %s in %.1fs", repo, year, name, time.monotonic() - started)
+
+
+def _text(v):
+    return v.decode() if isinstance(v, bytes) else v
+
+
+class Consumer:
+    def __init__(self, db, name: str):
+        self.db, self.name, self.stopping = db, name, False
+        self.last_claim = 0.0
+
+    async def next_job(self):
+        """A job left behind by a dead renderer first (checked every minute), else a new one."""
+        if time.monotonic() - self.last_claim > 60:
+            self.last_claim = time.monotonic()
+            _, claimed, *_ = await self.db.xautoclaim(media.STREAM, media.GROUP, self.name, CLAIM_IDLE_MS,
+                                                      "0-0", count=1)
+            if claimed:
+                return claimed[0]
+        res = await self.db.xreadgroup(media.GROUP, self.name, {media.STREAM: ">"}, count=1, block=5000)
+        return res[0][1][0] if res else None
+
+    async def handle(self, renderer: Renderer, store: Store, entry_id, fields: dict) -> None:
+        fields = {_text(k): _text(v) for k, v in fields.items()}
+        kind = fields.get("kind", "?")
+        try:
+            await render_job(self.db, renderer, store, fields)
+            m.RENDERS.labels(kind=kind, outcome="ok").inc()
+        except Skip as e:
+            log.info("skipped %s: %s", fields, e)
+            m.RENDERS.labels(kind=kind, outcome="skipped").inc()
         except Exception:
-            log.exception("warm failed")
-
-    task = asyncio.create_task(go())
-    background.add(task)
-    task.add_done_callback(background.discard)
-    return {"status": "rendering"}
-
-
-async def card_file(owner: str, name: str, year: int, card: int, req: Request, kind: str) -> Response:
-    repo, year, where = target(owner, name, year)
-    check_card(card)
-    await ensure_card(req, repo, year, card, where)
-    return FileResponse(where / f"{kind}-{card}.png", media_type="image/png",
-                        headers={"Cache-Control": "public, max-age=86400"})
-
-
-@app.get("/s/{owner}/{name}/{year}/{card:int}/og.png")
-async def og_image(owner: str, name: str, year: int, card: int, req: Request):
-    return await card_file(owner, name, year, card, req, "og")
-
-
-@app.get("/s/{owner}/{name}/{year}/{card:int}/image.png")
-async def story_image(owner: str, name: str, year: int, card: int, req: Request):
-    return await card_file(owner, name, year, card, req, "card")
-
-
-@app.get("/s/{owner}/{name}/{year}/wrapped.mp4")
-async def video(owner: str, name: str, year: int, req: Request):
-    repo, year, where = target(owner, name, year)
-    out = where / "wrapped.mp4"
-    if not out.exists():
-        await allow_render(req, cost=5)
-
-        async def make():
-            report = await settled_report(req.app.state.db, repo, year, where)
-            where.mkdir(parents=True, exist_ok=True)
+            log.exception("render failed: %s", fields)
+            m.RENDERS.labels(kind=kind, outcome="failed").inc()
+        finally:
+            # Done or not, clear the flag so a later request can queue it again.
             try:
-                await asyncio.wait_for(renderer.video(repo, year, report, out),
-                                       s.RENDER_TIMEOUT + MAX_CARDS * CARD_SECONDS)
-            except Exception:
-                log.exception("video failed for %s %s", repo, year)
-                raise HTTPException(502, "Couldn't render the video")
-            if not (where / "result.json").exists():
-                keep(where / "result.json", json.dumps(report).encode())
-            log.info("rendered video %s %s", repo, year)
+                name = media.name_for(kind, int(fields.get("card", 0)))
+                await self.db.delete(media.pending_key(fields.get("repo", ""), int(fields.get("year", 0)), name))
+            except (ValueError, TypeError):
+                pass
+            pipe = self.db.pipeline()
+            pipe.xack(media.STREAM, media.GROUP, entry_id)
+            pipe.xdel(media.STREAM, entry_id)
+            await pipe.execute()
 
-        await renderer.once(out, make)
-    return FileResponse(out, media_type="video/mp4", filename=f"{repo.replace('/', '-')}-{year}-wrapped.mp4",
-                        headers={"Cache-Control": "public, max-age=86400"})
-
-
-@app.get("/healthz")
-async def healthz(req: Request):
-    await req.app.state.db.ping()
-    return JSONResponse({"ok": True})
+    async def run(self) -> None:
+        await media.ensure_group(self.db)
+        renderer, store = Renderer(), Store()
+        await renderer.start()
+        log.info("renderer %s ready on %s", self.name, media.STREAM)
+        try:
+            while not self.stopping:
+                try:
+                    job = await self.next_job()
+                    if job:
+                        await self.handle(renderer, store, *job)
+                except (aredis.ConnectionError, aredis.TimeoutError) as e:
+                    # Dragonfly restarted: anything we held stays pending and gets reclaimed.
+                    log.warning("redis unavailable (%s), retrying in 5 s", e)
+                    await asyncio.sleep(5)
+                    try:
+                        await media.ensure_group(self.db)
+                    except aredis.RedisError:
+                        pass
+        finally:
+            await renderer.stop()
 
 
 def main() -> None:
-    import uvicorn
-    logging.basicConfig(level="INFO")
-    uvicorn.run(app, host="0.0.0.0", port=8001, proxy_headers=True, forwarded_allow_ips="*")
+    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
+                        format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    port = int(os.environ.get("METRICS_PORT", 9000))
+    if port:
+        start_http_server(port)  # Prometheus scrape target while the renderer is up
+
+    async def run():
+        db = aredis.Redis.from_url(s.REDIS_URL, health_check_interval=30, socket_timeout=30,
+                                   socket_connect_timeout=5)
+        consumer = Consumer(db, os.environ.get("HOSTNAME") or f"renderer-{os.getpid()}")
+
+        def stop(*_):  # finish the current render, then exit
+            log.info("stopping after the current render")
+            consumer.stopping = True
+
+        loop = asyncio.get_running_loop()
+        loop.add_signal_handler(signal.SIGTERM, stop)
+        loop.add_signal_handler(signal.SIGINT, stop)
+        await consumer.run()
+        await db.aclose()
+
+    asyncio.run(run())
 
 
 if __name__ == "__main__":

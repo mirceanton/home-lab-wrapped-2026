@@ -18,11 +18,10 @@ browser ──> web (static player) ──> api ──XADD──> Dragonfly stre
 - **worker**: reads `wrapped:jobs`, clones into scratch, runs the engine, stores JSON, deletes the clone.
 - **api**: validates the repo (public github.com, size cap), checks the cache, enqueues, serves status/results.
 - **web**: static page and the in-browser animation, driven by the JSON (`docs/schema.md`).
-- **renderer** (`src/wrapped/renderer.py`): headless Chromium + ffmpeg. Serves the share pages (`/s/...`) with
-  link previews, renders the card being shared to a PNG, and records the whole story as an MP4. It drives the real
-  web player (`?render=png|video`) and answers the player's `/api/wrapped` calls from the cached result, so it
-  never enqueues work. Everything it renders is kept on a volume at `DATA_DIR`, including a copy of the result, so
-  shared links keep working after the Redis result expires.
+- **renderer** (`src/wrapped/renderer.py`): headless Chromium + ffmpeg, scaled 0..N by KEDA like the workers. Takes
+  render jobs from the `wrapped:renders` stream (queued by the api), renders a card's 1200x630 link preview or the
+  whole story as an MP4 by driving the real web player (`?render=png|video`), and uploads them to an S3-compatible
+  bucket (Cloudflare R2) that serves them publicly. It keeps nothing on disk.
 
 ## Run the engine locally
 
@@ -41,10 +40,11 @@ PYTHONPATH=src python3 -m wrapped.cli /tmp/home-ops.git --year 2026
 | `GITHUB_TOKEN` | api | empty: unauthenticated metadata lookups (60/h) |
 | `MAX_REPO_KB`, `RATE_LIMIT_PER_HOUR`, `MAX_QUEUE_DEPTH`, `CLIENT_IP_HEADER` | api | 1 GB, 20, 500, empty (socket peer) |
 | `RESULT_TTL_SECONDS`, `MAX_ATTEMPTS`, `RETRY_DELAY_SECONDS`, `CLAIM_IDLE_MS`, `CLONE_TIMEOUT_SECONDS` | worker | 14 d, 3, 15, 5 min, 180 |
-| `DATA_DIR` | renderer | `/data`: mount a PVC here; PNGs, videos and result copies are kept until it's deleted |
-| `WEB_URL`, `PUBLIC_URL` | renderer | `http://web:8080` (where Chromium loads the player), empty (origin for link previews; set it to your public URL, otherwise it's taken from the request's Host header) |
-| `RENDER_CONCURRENCY`, `RENDER_RATE_PER_HOUR`, `RENDER_TIMEOUT_SECONDS` | renderer | 2, 30 (new renders per client IP, a video counts 5), 60 |
-| `CHROMIUM_PATH` | renderer | empty: the Chromium Playwright installed |
+| `PUBLIC_URL` | api | empty: origin for share links, taken from the request's Host header; set it to your public URL |
+| `MEDIA_URL`, `MEDIA_VERSION`, `MEDIA_TTL_SECONDS` | api, renderer | empty (public base URL of the bucket; empty turns previews and video off), `1` (bump when the design changes: everything re-renders under new keys), 29 d (keep below the bucket's lifecycle rule) |
+| `RENDER_RATE_PER_HOUR` | api | 30 renders queued per client IP; a video counts 5 |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | renderer | the bucket it uploads to; the key only needs object read/write on that bucket |
+| `WEB_URL`, `RENDER_TIMEOUT_SECONDS`, `CHROMIUM_PATH` | renderer | `http://web:8080` (where Chromium loads the player), 60, empty (the Chromium Playwright installed) |
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_DAILY_TOKEN_BUDGET` | worker | off; any OpenAI-compatible endpoint |
 | `LLM_ART_MODEL`, `LLM_ART_TIMEOUT_SECONDS` | worker | `qwen3.8-max`, 90 s; persona emblem made after the Wrapped is ready. Empty model disables it |
 | `METRICS_PORT` | worker | `9000`; Prometheus metrics while the worker runs (`0` disables). The api serves `/metrics` on its own port |
@@ -61,13 +61,18 @@ curl 'localhost:8000/api/wrapped/onedr0p/home-ops?year=2026'
 
 ## Sharing
 
-The Share button (in the story header, on every card) shares `/s/{owner}/{name}/{year}/{card}`. Crawlers get Open
-Graph tags and a 1200x630 preview of that card; people get redirected to `/?repo=...&year=...&card=N`, which plays the
-cached Wrapped from that card, with the landing form one tap away to make their own. The summary card also has
-"Download video" (`/s/{owner}/{name}/{year}/wrapped.mp4`, about a minute to render the first time, then cached).
+The Share button (in the story header, on every card) shares `/s/{owner}/{name}/{year}/{card}`, served by the api.
+Crawlers get Open Graph tags; people get redirected to `/?repo=...&year=...&card=N`, which plays the cached Wrapped
+from that card. The preview image is that card's render in the bucket once it exists, and the generic
+`/assets/og.png` until then; sharing (and a crawler asking) queues the render.
 
-The gateway must route `/s/` to the renderer (port 8001), next to `/api/` to the api (see `web/nginx.dev.conf`).
-Give it a PVC at `/data`. Nothing prunes that volume; delete it when you take the app down.
+The summary card's "Download image" is drawn in the browser. "Download video" polls
+`/s/{owner}/{name}/{year}/wrapped.mp4` (202 while rendering, then a 302 to the bucket, served as an attachment). The
+player queues the video once the viewer reaches card 3, so it's usually ready by the summary card. Each file is
+rendered once per Wrapped and design version.
+
+The gateway must route `/s/` to the api, next to `/api/` (see `web/nginx.dev.conf`). The bucket should allow public
+reads, CORS GET from the site, and a lifecycle rule that deletes objects after about 30 days.
 
 ## Metrics
 
@@ -79,6 +84,7 @@ The api serves Prometheus metrics at `/metrics` (not routed publicly; the gatewa
 - `wrapped_job_seconds`: generation time per Wrapped, clone to playable (art excluded)
 - `wrapped_job_llm_tokens{kind}`: tokens per generation, per agent (captions, art)
 - `wrapped_queue_wait_seconds`, `wrapped_queue_depth`, `wrapped_queue_pending`, `wrapped_dead_letters`
+- `wrapped_renders_total{kind,outcome}`, `wrapped_render_seconds{kind}` (renderer, `:9000`), `wrapped_render_queue_depth` (api)
 - `wrapped_llm_calls_total{kind,model,outcome}`, `wrapped_llm_tokens_total{kind,model}`
 - `wrapped_year_total{year,counter}` and `wrapped_year_unique_repos{year}`: durable totals kept in
   Dragonfly (`wrapped:stats:<year>`, plus a HyperLogLog of repos), so they survive pod restarts and

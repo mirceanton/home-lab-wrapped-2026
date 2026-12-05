@@ -15,17 +15,17 @@ DEAD = "wrapped:dead"
 GROUP = "workers"
 
 
-def ensure_group(db) -> None:
+def ensure_group(db, stream: str = STREAM, group: str = GROUP) -> None:
     try:
-        db.xgroup_create(STREAM, GROUP, id="0", mkstream=True)
+        db.xgroup_create(stream, group, id="0", mkstream=True)
     except Exception as e:  # BUSYGROUP: already there
         if "BUSYGROUP" not in str(e):
             raise
 
 
-async def ensure_group_async(db) -> None:
+async def ensure_group_async(db, stream: str = STREAM, group: str = GROUP) -> None:
     try:
-        await db.xgroup_create(STREAM, GROUP, id="0", mkstream=True)
+        await db.xgroup_create(stream, group, id="0", mkstream=True)
     except Exception as e:
         if "BUSYGROUP" not in str(e):
             raise
