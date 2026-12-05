@@ -158,7 +158,7 @@ async def _submit(body: Submit, req: Request):
     claimed = await db.set(s.status_key(repo, year), json.dumps({"status": "queued", "position": depth + 1}),
                            ex=s.JOB_TTL, nx=True)
     if claimed:
-        await db.xadd(q.STREAM, q.job_fields(repo, year, enqueued_at=time.time()), maxlen=q.MAXLEN, approximate=True)
+        await q.enqueue_async(db, q.job_fields(repo, year, enqueued_at=time.time()))
         await db.hincrby(m.stats_key(), "submitted", 1)
         log.info("queued %s %s", repo, year)
     return JSONResponse(await current(db, repo, year), status_code=202)

@@ -89,6 +89,7 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
         want_art = bool(llm.API_KEY and llm.ART_MODEL)
         if want_art:
             result["art_status"] = "pending"  # the player polls until this settles
+            result["art_model"] = llm.ART_MODEL
         db.set(s.result_key(repo, year), json.dumps(result), ex=s.RESULT_TTL)
         set_status(db, repo, year, "done", s.RESULT_TTL)
         m.bump(db, "generated")

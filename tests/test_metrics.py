@@ -30,3 +30,17 @@ def test_refresh_reads_durable_totals():
     assert 'wrapped_year_total{counter="generated",year="2026"} 7.0' in text
     assert 'wrapped_year_unique_repos{year="2026"} 2.0' in text
     assert "wrapped_queue_depth 1.0" in text
+
+
+def test_enqueue_recreates_group_after_wipe():
+    async def run():
+        db = aredis.Redis.from_url(URL)
+        await db.flushdb()
+        await q.enqueue_async(db, q.job_fields("a/b", 2026))
+        groups = await db.xinfo_groups(q.STREAM)
+        await db.flushdb()
+        await db.aclose()
+        return groups
+
+    groups = asyncio.run(run())
+    assert [g["name"] for g in groups] in ([b"workers"], ["workers"])
