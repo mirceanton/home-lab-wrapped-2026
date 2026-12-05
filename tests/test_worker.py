@@ -15,7 +15,7 @@ pytestmark = pytest.mark.skipif(not URL, reason="set TEST_REDIS_URL to run")
 
 @pytest.fixture
 def db():
-    r = redis.Redis.from_url(URL, decode_responses=True)
+    r = redis.Redis.from_url(URL, decode_responses=True, socket_timeout=10)
     r.flushdb()
     q.ensure_group(r)
     yield r
@@ -32,7 +32,7 @@ def test_transient_failure_retries_then_dead_letters(db, monkeypatch):
     monkeypatch.setattr(w, "run_job", boom)
     monkeypatch.setattr(s, "MAX_ATTEMPTS", 2)
     monkeypatch.setattr(s, "RETRY_DELAY_S", 0)
-    worker = w.Worker(db, "t1")
+    worker = w.Worker(db, "t1", block_ms=100)
     worker.last_claim = time.monotonic()  # skip the reclaim pass
     db.xadd(q.STREAM, q.job_fields("a/b", 2026))
     for _ in range(4):
@@ -49,7 +49,7 @@ def test_permanent_failure_does_not_retry(db, monkeypatch):
         raise w.PermanentError("repository not found or not public")
 
     monkeypatch.setattr(w, "run_job", gone)
-    worker = w.Worker(db, "t1")
+    worker = w.Worker(db, "t1", block_ms=100)
     worker.last_claim = time.monotonic()
     db.xadd(q.STREAM, q.job_fields("a/gone", 2026))
     worker.handle(*worker.next_job())
@@ -63,7 +63,7 @@ def test_job_from_dead_worker_is_reclaimed(db, monkeypatch):
     monkeypatch.setattr(s, "CLAIM_IDLE_MS", 0)
     db.xadd(q.STREAM, q.job_fields("a/orphan", 2026))
     db.xreadgroup(q.GROUP, "crashed", {q.STREAM: ">"}, count=1)  # taken, never acked
-    worker = w.Worker(db, "rescuer")
+    worker = w.Worker(db, "rescuer", block_ms=100)
     worker.handle(*worker.next_job())
     assert done == ["a/orphan"]
     assert db.xlen(q.STREAM) == 0 and db.xpending(q.STREAM, q.GROUP)["pending"] == 0
@@ -72,7 +72,7 @@ def test_job_from_dead_worker_is_reclaimed(db, monkeypatch):
 def test_delayed_retry_waits(db, monkeypatch):
     done = []
     monkeypatch.setattr(w, "run_job", lambda _db, repo, year: done.append(repo))
-    worker = w.Worker(db, "t1")
+    worker = w.Worker(db, "t1", block_ms=100)
     worker.last_claim = time.monotonic()
     db.xadd(q.STREAM, q.job_fields("a/later", 2026, attempt=2, not_before=time.time() + 0.5))
     worker.handle(*worker.next_job())

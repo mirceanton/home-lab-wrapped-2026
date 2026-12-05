@@ -72,8 +72,8 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
 
 
 class Worker:
-    def __init__(self, db: redis.Redis, name: str):
-        self.db, self.name, self.stopping = db, name, False
+    def __init__(self, db: redis.Redis, name: str, block_ms: int = 5000):
+        self.db, self.name, self.stopping, self.block_ms = db, name, False, block_ms
         self.last_claim = 0.0
 
     def next_job(self):
@@ -84,7 +84,7 @@ class Worker:
             if claimed:
                 log.info("took over abandoned job %s", claimed[0][0])
                 return claimed[0]
-        res = self.db.xreadgroup(q.GROUP, self.name, {q.STREAM: ">"}, count=1, block=5000)
+        res = self.db.xreadgroup(q.GROUP, self.name, {q.STREAM: ">"}, count=1, block=self.block_ms)
         return res[0][1][0] if res else None
 
     def done(self, entry_id) -> None:
@@ -130,15 +130,26 @@ class Worker:
         q.ensure_group(self.db)
         log.info("worker %s ready on %s", self.name, q.STREAM)
         while not self.stopping:
-            job = self.next_job()
-            if job:
-                self.handle(*job)
+            try:
+                job = self.next_job()
+                if job:
+                    self.handle(*job)
+            except (redis.ConnectionError, redis.TimeoutError) as e:
+                # Dragonfly restarted or the network blipped: anything we held stays pending
+                # and gets reclaimed, so just back off and carry on.
+                log.warning("redis unavailable (%s), retrying in 5 s", e)
+                time.sleep(5)
+                try:
+                    q.ensure_group(self.db)
+                except redis.RedisError:
+                    pass
 
 
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    db = redis.Redis.from_url(s.REDIS_URL, decode_responses=True, health_check_interval=30)
+    db = redis.Redis.from_url(s.REDIS_URL, decode_responses=True, health_check_interval=30,
+                             socket_timeout=30, socket_connect_timeout=5)
     w = Worker(db, os.environ.get("HOSTNAME") or f"worker-{os.getpid()}")
 
     def stop(*_):  # finish the current job, then exit
