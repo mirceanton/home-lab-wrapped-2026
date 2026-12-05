@@ -1,3 +1,4 @@
+import { fallbackArt, renderArt } from "./art.js";
 import { summaryCard } from "./summary.js";
 
 const numbers = new Intl.NumberFormat("en-US");
@@ -261,7 +262,7 @@ export function buildCards(report, identity) {
     const why = aiText(ai?.persona?.why) || label(personality?.why);
     const art = element("div", "personality-art");
     art.setAttribute("aria-hidden", "true");
-    art.append(element("i"), element("i"));
+    art.append(renderArt(ai?.persona?.art) || renderArt(fallbackArt(personalityName)));
     add("personality", "Listening personality", art, eyebrow("Your listening personality"),
       element("h2", titleClass(personalityName), personalityName),
       why && copy(why));
@@ -278,4 +279,13 @@ export function buildCards(report, identity) {
   add("summary", "Your year in review", summaryCard(identity, summary, element, caption("summary")));
 
   return cards;
+}
+
+// Swap in persona art that finished generating after the Wrapped started playing.
+export function replaceArt(cards, art) {
+  const svg = renderArt(art);
+  const holder = cards.find((card) => card.theme === "personality")?.node.querySelector(".personality-art");
+  if (!svg || !holder) return null;
+  holder.replaceChildren(svg);
+  return svg;
 }

@@ -34,5 +34,7 @@ the deterministic fields when a key is missing.
 | Field | Meaning |
 |---|---|
 | `ai.persona {name, why}` | replaces `personality` on the persona card when present |
+| `ai.persona.art {palette, shapes, motion}` | emblem recipe from `LLM_ART_MODEL`, validated by `enrich.clean_art`, drawn by `web/art.js` |
+| `art_status` | `pending` while the worker is still generating the art, then `done` or `failed`; absent when art is off |
 | `ai.lines.{total, top_artist, genres, on_repeat, bot_favourite, apps, night_owl, peak, summary}` | one caption per card, each ≤ 140 chars, any may be missing |
 | `ai.genres {raw: friendly}` | display names for `top_genres[].name` |

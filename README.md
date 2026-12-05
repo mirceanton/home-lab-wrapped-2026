@@ -37,6 +37,8 @@ PYTHONPATH=src python3 -m wrapped.cli /tmp/home-ops.git --year 2026
 | `MAX_REPO_KB`, `RATE_LIMIT_PER_HOUR`, `MAX_QUEUE_DEPTH`, `CLIENT_IP_HEADER` | api | 1 GB, 20, 500, empty (socket peer) |
 | `RESULT_TTL_SECONDS`, `MAX_ATTEMPTS`, `RETRY_DELAY_SECONDS`, `CLAIM_IDLE_MS`, `CLONE_TIMEOUT_SECONDS` | worker | 24 h, 3, 15, 5 min, 180 |
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_DAILY_TOKEN_BUDGET` | worker | off; any OpenAI-compatible endpoint |
+| `LLM_ART_MODEL`, `LLM_ART_TIMEOUT_SECONDS` | worker | `qwen3.8-max`, 90 s; persona emblem made after the Wrapped is ready. Empty model disables it |
+| `METRICS_PORT` | worker | `9000`; Prometheus metrics while the worker runs (`0` disables). The api serves `/metrics` on its own port |
 | `SKIP_GITHUB_CHECK` | api | dev only |
 
 ## Local stack
@@ -46,3 +48,17 @@ docker compose up --build --scale worker=3
 curl -X POST localhost:8000/api/wrapped -H 'content-type: application/json' -d '{"repo":"onedr0p/home-ops"}'
 curl 'localhost:8000/api/wrapped/onedr0p/home-ops?year=2026'
 ```
+
+## Metrics
+
+The api serves Prometheus metrics at `/metrics` (not routed publicly; the gateway only forwards `/api/`), the worker on `:9000/metrics`.
+
+- `wrapped_requests_total{result}`: cache hits, new jobs and rejections by status code
+- `wrapped_jobs_total{outcome}`: done, failed, retried, dead
+- `wrapped_job_phase_seconds{phase}`: clone, stats, captions, art
+- `wrapped_queue_wait_seconds`, `wrapped_queue_depth`, `wrapped_queue_pending`, `wrapped_dead_letters`
+- `wrapped_llm_calls_total{kind,model,outcome}`, `wrapped_llm_tokens_total{kind,model}`
+- `wrapped_year_total{year,counter}` and `wrapped_year_unique_repos{year}`: durable totals kept in
+  Dragonfly (`wrapped:stats:<year>`, plus a HyperLogLog of repos), so they survive pod restarts and
+  short Prometheus retention. Counters: `submitted`, `generated`, `failed`, `art_generated`,
+  `art_failed`, `llm_tokens_captions`, `llm_tokens_art`.

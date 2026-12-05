@@ -31,8 +31,9 @@ async def ensure_group_async(db) -> None:
             raise
 
 
-def job_fields(repo: str, year: int, attempt: int = 1, not_before: float = 0) -> dict:
-    return {"repo": repo, "year": str(year), "attempt": str(attempt), "not_before": str(not_before)}
+def job_fields(repo: str, year: int, attempt: int = 1, not_before: float = 0, enqueued_at: float = 0) -> dict:
+    return {"repo": repo, "year": str(year), "attempt": str(attempt), "not_before": str(not_before),
+            "enqueued_at": str(enqueued_at)}
 
 
 MAXLEN = s.MAX_QUEUE_DEPTH * 4  # hard cap on the stream, far above the API's soft cap

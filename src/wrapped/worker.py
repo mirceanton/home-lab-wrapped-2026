@@ -15,10 +15,13 @@ import time
 
 import redis
 
+from prometheus_client import start_http_server
+
+from . import enrich as llm
+from . import metrics as m
 from . import settings as s
 from . import queue as q
 from .engine import GIT_ENV, GitError, report
-from .enrich import enrich
 
 log = logging.getLogger("wrapped.worker")
 
@@ -46,6 +49,22 @@ def set_status(db: redis.Redis, repo: str, year: int, status: str, ttl: int, **e
     db.set(s.status_key(repo, year), json.dumps({"status": status, **extra}), ex=ttl)
 
 
+def add_art(db: redis.Redis, repo: str, year: int, result: dict) -> None:
+    """Persona art comes after the Wrapped is already playable; patch it into the cached result."""
+    t0 = time.monotonic()
+    try:
+        art = llm.persona_art(result, db)
+    except Exception:  # never let the garnish fail a finished Wrapped
+        log.exception("persona art failed for %s %s", repo, year)
+        art = None
+    m.PHASE.labels(phase="art").observe(time.monotonic() - t0)
+    m.bump(db, "art_generated" if art else "art_failed")
+    result["art_status"] = "done" if art else "failed"
+    if art:
+        result.setdefault("ai", {}).setdefault("persona", {})["art"] = art
+    db.set(s.result_key(repo, year), json.dumps(result), keepttl=True)
+
+
 def run_job(db: redis.Redis, repo: str, year: int) -> None:
     os.makedirs(s.SCRATCH_DIR, exist_ok=True)
     work = tempfile.mkdtemp(prefix="job-", dir=s.SCRATCH_DIR)
@@ -59,14 +78,25 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
         if not result["totals"]["commits"]:
             raise PermanentError(f"no commits in {year}")
         result["timing"] = {"clone_s": round(t1 - t0, 2), "stats_s": round(time.monotonic() - t1, 2)}
+        m.PHASE.labels(phase="clone").observe(t1 - t0)
+        m.PHASE.labels(phase="stats").observe(time.monotonic() - t1)
         set_status(db, repo, year, "running", s.JOB_TTL, step="writing")
-        ai = enrich(result, db)
+        t2 = time.monotonic()
+        ai = llm.enrich(result, db)
+        m.PHASE.labels(phase="captions").observe(time.monotonic() - t2)
         if ai:
             result["ai"] = ai
+        want_art = bool(llm.API_KEY and llm.ART_MODEL)
+        if want_art:
+            result["art_status"] = "pending"  # the player polls until this settles
         db.set(s.result_key(repo, year), json.dumps(result), ex=s.RESULT_TTL)
         set_status(db, repo, year, "done", s.RESULT_TTL)
+        m.bump(db, "generated")
+        m.saw_repo(db, repo)
         log.info("done %s %s clone=%.1fs stats=%.1fs commits=%d", repo, year, t1 - t0,
                  time.monotonic() - t1, result["totals"]["commits"])
+        if want_art:
+            add_art(db, repo, year, result)
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -110,18 +140,27 @@ class Worker:
             time.sleep(min(wait, 1))
             return
 
+        enqueued_at = float(fields.get("enqueued_at", 0) or 0)
+        if attempt == 1 and enqueued_at:
+            m.QUEUE_WAIT.observe(max(0.0, time.time() - enqueued_at))
         try:
             run_job(self.db, repo, year)
+            m.JOBS.labels(outcome="done").inc()
         except (PermanentError, GitError) as e:
             log.info("failed %s %s: %s", repo, year, e)
             set_status(self.db, repo, year, "failed", s.FAILED_TTL, error=str(e))
+            m.JOBS.labels(outcome="failed").inc()
+            m.bump(self.db, "failed")
         except Exception:  # transient: retry later, then dead-letter
             log.exception("error %s %s (attempt %d)", repo, year, attempt)
             if attempt < s.MAX_ATTEMPTS:
                 set_status(self.db, repo, year, "queued", s.JOB_TTL, step="retrying")
                 self.db.xadd(q.STREAM, q.job_fields(repo, year, attempt + 1, time.time() + s.RETRY_DELAY_S),
                              maxlen=q.MAXLEN, approximate=True)
+                m.JOBS.labels(outcome="retried").inc()
             else:
+                m.JOBS.labels(outcome="dead").inc()
+                m.bump(self.db, "failed")
                 set_status(self.db, repo, year, "failed", s.FAILED_TTL, error="something broke, try again later")
                 self.db.xadd(q.DEAD, {"reason": "max attempts", **fields}, maxlen=1000, approximate=True)
         self.done(entry_id)
@@ -151,6 +190,9 @@ def main() -> None:
     db = redis.Redis.from_url(s.REDIS_URL, decode_responses=True, health_check_interval=30,
                              socket_timeout=30, socket_connect_timeout=5)
     w = Worker(db, os.environ.get("HOSTNAME") or f"worker-{os.getpid()}")
+    port = int(os.environ.get("METRICS_PORT", 9000))
+    if port:
+        start_http_server(port)  # Prometheus scrape target while the worker is up
 
     def stop(*_):  # finish the current job, then exit
         log.info("stopping after the current job")

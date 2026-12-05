@@ -356,16 +356,12 @@ const CARDS = {
     m.drift(c, 1, { x: -120 }, 3.2);
   },
 
-  // The eyes open, look around and blink.
+  // The persona's emblem drops/pops/spins in, then its parts keep moving.
   personality(m, node, [a, b, c]) {
     shapeIn(m.tl, a, "pop", 0);
     shapeIn(m.tl, b, "pop", 0.1);
     shapeIn(m.tl, c, "flyRight", 0.1);
-    const eyes = node.querySelectorAll(".personality-art i");
-    m.tl.from(eyes, { scale: 0, duration: 0.6, stagger: 0.08, ease: "back.out(2.2)" }, 0);
-    m.tl.to(eyes, { x: 8, duration: 0.5, ease: "power3.inOut" }, 0.7);
-    m.tl.to(eyes, { scaleY: 0.1, duration: 0.1, yoyo: true, repeat: 1, ease: "power2.in" }, 1.45);
-    m.tl.to(eyes, { x: -6, duration: 0.5, ease: "power3.inOut" }, 1.8);
+    animateArt(m.gsap, m.tl, node.querySelector(".persona-art"), 0);
     m.rise(blocks(node).slice(0, 1), 0.15);
     m.rise(maskWords(node.querySelector("h2")), 0.2, 0.1, 0.7);
     m.rise(blocks(node).slice(1), 0.8, 0.12);
@@ -383,19 +379,55 @@ const CARDS = {
   },
 };
 
+const ENTRANCES = {
+  pop: { scale: 0, duration: 0.6, ease: "back.out(2.2)", stagger: 0.05 },
+  drop: { y: -70, opacity: 0, duration: 0.7, ease: "bounce.out", stagger: 0.04 },
+  spin: { scale: 0, rotation: -180, duration: 0.8, ease: "back.out(1.6)", stagger: 0.04 },
+  rise: { y: 50, opacity: 0, duration: 0.7, ease: "power4.out", stagger: 0.05 },
+};
+const LOOPS = {
+  spin: { rotation: 360, duration: 4, ease: "none", repeat: -1 },
+  pulse: { scale: 1.12, duration: 0.6, ease: "sine.inOut", yoyo: true, repeat: -1 },
+  float: { y: -4, duration: 1.6, ease: "sine.inOut", yoyo: true, repeat: -1 },
+  bob: { y: 3, rotation: 3, duration: 1.1, ease: "sine.inOut", yoyo: true, repeat: -1 },
+  blink: { scaleY: 0.1, duration: 0.09, ease: "power2.in", yoyo: true, repeat: -1, repeatDelay: 2.4 },
+  orbit: { rotation: 360, svgOrigin: "50 50", duration: 6, ease: "none", repeat: -1 },
+  wiggle: { rotation: 8, duration: 0.35, ease: "sine.inOut", yoyo: true, repeat: -1 },
+  twinkle: { opacity: 0.25, scale: 0.75, duration: 0.7, ease: "sine.inOut", yoyo: true, repeat: -1 },
+};
+
+// Entrance for the whole emblem, then each animated part loops.
+function animateArt(gsap, tl, svg, at) {
+  if (!svg) return;
+  const parts = [...svg.children];
+  const entrance = ENTRANCES[svg.dataset.motion] || ENTRANCES.pop;
+  tl.from(parts, { ...entrance, transformOrigin: "50% 50%" }, at);
+  const settle = at + entrance.duration + entrance.stagger * parts.length;
+  parts.forEach((part, i) => {
+    const loop = LOOPS[part.dataset.anim];
+    if (!loop) return;
+    const origin = loop.svgOrigin ? {} : { transformOrigin: "50% 50%" };
+    tl.to(part, { ...origin, ...loop }, settle + i * 0.15);
+  });
+}
+
 export function animateCard(gsap, card, player) {
   const restores = [];
   const recipe = CARDS[card.theme];
   const context = gsap.context(() => {
     if (!recipe) return;
     const tl = gsap.timeline();
-    const m = { tl, restores, ...helpers(gsap, tl, restores) };
+    const m = { gsap, tl, restores, ...helpers(gsap, tl, restores) };
     recipe(m, card.node, [...player.querySelectorAll(".story-art i")]);
   }, card.node);
   return {
     revert() {
       context.revert();
       restores.forEach((restore) => restore());
+    },
+    // Art that arrives while its card is on screen: animate it in under the same context.
+    addArt(svg) {
+      context.add(() => animateArt(gsap, gsap.timeline(), svg, 0));
     },
   };
 }

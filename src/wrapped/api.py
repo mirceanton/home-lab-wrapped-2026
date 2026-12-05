@@ -13,14 +13,17 @@ import contextlib
 import json
 import logging
 import re
+import time
 
 import httpx
 import redis.asyncio as aredis
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, Field
 
 from . import settings as s
+from . import metrics as m
 from . import queue as q
 
 log = logging.getLogger("wrapped.api")
@@ -108,6 +111,17 @@ async def github_meta(gh: httpx.AsyncClient, repo: str) -> dict:
 
 @app.post("/api/wrapped")
 async def submit(body: Submit, req: Request):
+    try:
+        resp = await _submit(body, req)
+    except HTTPException as e:
+        m.REQUESTS.labels(result=f"rejected_{e.status_code}").inc()
+        raise
+    status = resp["status"] if isinstance(resp, dict) else json.loads(resp.body)["status"]
+    m.REQUESTS.labels(result="cache_hit" if status == "done" else "queued").inc()
+    return resp
+
+
+async def _submit(body: Submit, req: Request):
     db = req.app.state.db
     repo, year = parse_repo(body.repo), check_year(body.year)
 
@@ -144,7 +158,8 @@ async def submit(body: Submit, req: Request):
     claimed = await db.set(s.status_key(repo, year), json.dumps({"status": "queued", "position": depth + 1}),
                            ex=s.JOB_TTL, nx=True)
     if claimed:
-        await db.xadd(q.STREAM, q.job_fields(repo, year), maxlen=q.MAXLEN, approximate=True)
+        await db.xadd(q.STREAM, q.job_fields(repo, year, enqueued_at=time.time()), maxlen=q.MAXLEN, approximate=True)
+        await db.hincrby(m.stats_key(), "submitted", 1)
         log.info("queued %s %s", repo, year)
     return JSONResponse(await current(db, repo, year), status_code=202)
 
@@ -153,6 +168,16 @@ async def submit(body: Submit, req: Request):
 async def status(owner: str, name: str, req: Request, year: int = s.CURRENT_YEAR):
     repo, year = parse_repo(f"{owner}/{name}"), check_year(year)
     return await current(req.app.state.db, repo, year)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics(req: Request):
+    """Prometheus scrape target. Not routed publicly: the gateway only forwards /api/."""
+    try:
+        await m.refresh_async(req.app.state.db, q.STREAM, q.GROUP, q.DEAD)
+    except Exception as e:  # still serve process metrics if Dragonfly is down
+        log.warning("metrics refresh failed: %s", e)
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/healthz")
