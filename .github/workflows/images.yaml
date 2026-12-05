@@ -6,10 +6,25 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to (re)build, e.g. v0.2.0
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
 
 permissions:
   contents: read
   packages: write
+
+env:
+  # Release tag being built: from a dispatch/call input or a pushed tag. Empty for main and PRs.
+  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
 jobs:
   build:
@@ -24,6 +39,8 @@ jobs:
           - { image: web, context: web, target: "" }
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Skip images whose context doesn't exist yet
         id: check
@@ -45,10 +62,10 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}/${{ matrix.image }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha,format=short
-            type=raw,value=main,enable={{is_default_branch}}
+            type=semver,pattern={{version}},value=${{ env.TAG }},enable=${{ env.TAG != '' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }},enable=${{ env.TAG != '' }}
+            type=sha,format=short,enable=${{ env.TAG == '' }}
+            type=raw,value=main,enable=${{ env.TAG == '' && github.ref == 'refs/heads/main' }}
 
       - uses: docker/build-push-action@v6
         if: steps.check.outputs.build == 'true'
