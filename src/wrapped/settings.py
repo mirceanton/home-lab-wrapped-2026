@@ -46,6 +46,9 @@ WEB_URL = os.environ.get("WEB_URL", "http://web:8080").rstrip("/")  # the static
 CHROMIUM_PATH = os.environ.get("CHROMIUM_PATH", "")  # empty = the browser Playwright installed
 RENDER_RATE_PER_HOUR = _int("RENDER_RATE_PER_HOUR", 30)  # renders queued per client IP (a video counts 5)
 RENDER_TIMEOUT = _int("RENDER_TIMEOUT_SECONDS", 60)  # per image; the video gets this plus its running time
+RENDER_VIDEO_TIMEOUT = _int("RENDER_VIDEO_TIMEOUT_SECONDS", 480)  # whole video, under the 10 min reclaim
+RENDER_VIDEO_SCALE = _int("RENDER_VIDEO_SCALE", 2)  # 540x960 layout captured at 2x = 1080x1920
+RENDER_VIDEO_WORKERS = _int("RENDER_VIDEO_WORKERS", 1)  # browser pages rendering chunks in parallel
 
 CURRENT_YEAR = dt.date.today().year
 MIN_YEAR = _int("MIN_YEAR", 2015)

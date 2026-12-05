@@ -2,7 +2,7 @@
 
 Jobs come from the api (see media.py): a link preview for one card (og) or the whole story as a
 video. It drives the real web player in headless Chromium (?render=png|video), so the output
-matches what people see, and answers the player's /api/wrapped calls from the cached result.
+matches what people see (the video frame by frame on a virtual clock, see clock.js), and answers the player's /api/wrapped calls from the cached result.
 Output goes to an S3-compatible bucket (Cloudflare R2) that serves it publicly; nothing is kept
 on the pod, so it scales from 0 like the workers (KEDA on the stream's lag). One job at a time.
 """
@@ -37,6 +37,10 @@ CARD_SECONDS = 5  # keep in step with CARD_DURATION in web/app.js
 CDN = "https://cdnjs.cloudflare.com/"  # GSAP, only needed for the animated video
 FALLBACK_BG = "#17092b"
 CLAIM_IDLE_MS = 10 * 60 * 1000  # a renderer that died mid-video leaves its job for another
+FPS = 30
+END_HOLD = 3  # seconds the last card holds before the video ends
+VIDEO_SIZE = (1080, 1920)
+CLOCK_JS = (Path(__file__).parent / "clock.js").read_text()
 
 
 class Skip(Exception):
@@ -144,36 +148,89 @@ class Renderer:
             await ctx.close()
 
     async def video(self, repo: str, year: int, report: dict, out: Path) -> None:
-        """Records the player playing itself, then re-encodes it as H.264 that phones and socials accept."""
+        """Steps the player through the story frame by frame on a virtual clock (clock.js) and pipes
+        the frames into ffmpeg. Nothing waits on real time, so it takes as long as the CPU needs:
+        every frame is exact, and more pages (RENDER_VIDEO_WORKERS) render chunks in parallel."""
         tmp = Path(tempfile.mkdtemp(prefix="video-", dir=out.parent))
         try:
-            ctx = await self.context(report, repo, year, viewport=VIEWPORT, record_video_dir=str(tmp),
-                                     record_video_size=VIEWPORT, allow_cdn=True)
+            workers = max(1, s.RENDER_VIDEO_WORKERS)
+            pages = [await self.video_page(repo, year, report)]
             try:
-                page = await ctx.new_page()
-                opened = time.monotonic()
-                await page.goto(self.player_url(repo, year, "video"), wait_until="load")
-                await page.wait_for_function("window.__wrapped?.ready === true", timeout=s.RENDER_TIMEOUT * 1000)
-                await page.evaluate("document.fonts.ready")
-                started = time.monotonic() - opened
-                count = await page.evaluate("window.__wrapped.count")
-                await page.wait_for_function("window.__wrapped.index === window.__wrapped.count - 1",
-                                             timeout=(count * CARD_SECONDS + 30) * 1000)
-                await asyncio.sleep(3)  # let the last card land and hold
+                count = await pages[0][1].evaluate("window.__wrapped.count")
+                total = round(((count - 1) * CARD_SECONDS + END_HOLD) * FPS)
+                bounds = [round(total * i / workers) for i in range(workers + 1)]
+                chunks = [(bounds[i], bounds[i + 1], tmp / f"part-{i}.mp4") for i in range(workers)]
+                for _ in chunks[1:]:
+                    pages.append(await self.video_page(repo, year, report))
+                await asyncio.gather(*(self.frames(page, cdp, a, b, path)
+                                       for (_, page, cdp), (a, b, path) in zip(pages, chunks)))
             finally:
-                await ctx.close()  # finishes the recording
-            raw = next(tmp.glob("*.webm"))
-            ffmpeg = await asyncio.create_subprocess_exec(
-                "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-ss", f"{max(started - .3, 0):.2f}", "-i", str(raw),
-                "-vf", "fps=30,scale=1080:1920:flags=lanczos", "-c:v", "libx264", "-preset", "veryfast",
-                "-crf", "22", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", str(tmp / "out.mp4"),
-                stderr=asyncio.subprocess.PIPE)
-            _, err = await ffmpeg.communicate()
-            if ffmpeg.returncode:
-                raise RuntimeError(f"ffmpeg failed: {err.decode(errors='replace')[:300]}")
-            (tmp / "out.mp4").replace(out)
+                for ctx, *_ in pages:
+                    await ctx.close()
+            m.RENDER_FRAMES.inc(total)
+            if workers == 1:
+                chunks[0][2].replace(out)
+            else:  # same encoder settings and a keyframe at each start, so the parts join without re-encoding
+                listing = tmp / "parts.txt"
+                listing.write_text("".join(f"file '{path.name}'\n" for *_, path in chunks))
+                await run_ffmpeg("-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy",
+                                 "-movflags", "+faststart", str(out))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    async def video_page(self, repo: str, year: int, report: dict):
+        """A page with the story on its first card, fonts loaded, and the clock at frame 0."""
+        ctx = await self.context(report, repo, year, viewport=VIEWPORT, device_scale_factor=s.RENDER_VIDEO_SCALE,
+                                 allow_cdn=True)
+        try:
+            await ctx.add_init_script(script=CLOCK_JS)
+            page = await ctx.new_page()
+            await page.goto(self.player_url(repo, year, "video"), wait_until="load")
+            deadline = time.monotonic() + s.RENDER_TIMEOUT
+            while not await page.evaluate("window.__wrapped?.ready === true"):
+                if time.monotonic() > deadline:
+                    raise TimeoutError("the player never got ready")
+                await asyncio.sleep(0.1)
+            await page.evaluate("document.fonts.ready")
+            await page.evaluate(f"window.__clock.begin({FPS})")
+            return ctx, page, await ctx.new_cdp_session(page)
+        except BaseException:
+            await ctx.close()
+            raise
+
+    async def frames(self, page, cdp, start: int, stop: int, path: Path) -> None:
+        """Frames [start, stop) into an H.264 file. The page plays (without capturing) up to start."""
+        ffmpeg = await asyncio.create_subprocess_exec(
+            "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", str(FPS),
+            "-c:v", "mjpeg", "-i", "-", "-vf", f"scale={VIDEO_SIZE[0]}:{VIDEO_SIZE[1]}:flags=lanczos",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", "-an", str(path),
+            stdin=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        try:
+            if start:
+                await page.evaluate(f"window.__clock.to({start - 1})")
+            for n in range(start, stop):
+                await page.evaluate(f"window.__clock.to({n})")
+                shot = await cdp.send("Page.captureScreenshot",
+                                      {"format": "jpeg", "quality": 92, "optimizeForSpeed": True})
+                ffmpeg.stdin.write(base64.b64decode(shot["data"]))
+                await ffmpeg.stdin.drain()
+            ffmpeg.stdin.close()
+            _, err = await ffmpeg.communicate()
+        except BaseException:
+            ffmpeg.kill()
+            await ffmpeg.wait()
+            raise
+        if ffmpeg.returncode:
+            raise RuntimeError(f"ffmpeg failed: {err.decode(errors='replace')[:300]}")
+
+
+async def run_ffmpeg(*args: str) -> None:
+    proc = await asyncio.create_subprocess_exec("ffmpeg", "-nostdin", "-loglevel", "error", "-y", *args,
+                                                stderr=asyncio.subprocess.PIPE)
+    _, err = await proc.communicate()
+    if proc.returncode:
+        raise RuntimeError(f"ffmpeg failed: {err.decode(errors='replace')[:300]}")
 
 
 class Store:
@@ -224,8 +281,7 @@ async def render_job(db, renderer: Renderer, store: Store, fields: dict) -> None
         scratch = Path(tempfile.mkdtemp(prefix="render-"))
         try:
             out = scratch / "wrapped.mp4"
-            await asyncio.wait_for(renderer.video(repo, year, report, out),
-                                   s.RENDER_TIMEOUT + media.MAX_CARDS * CARD_SECONDS)
+            await asyncio.wait_for(renderer.video(repo, year, report, out), s.RENDER_VIDEO_TIMEOUT)
             await store.put(media.object_key(repo, year, name), out.read_bytes(), "video/mp4",
                             download_name=f"{repo.replace('/', '-')}-{year}-wrapped.mp4")
         finally:

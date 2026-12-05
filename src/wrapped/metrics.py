@@ -31,7 +31,8 @@ REQUESTS = Counter("wrapped_requests", "POST /api/wrapped outcomes", ["result"])
 
 RENDERS = Counter("wrapped_renders", "Renders finished by the renderer", ["kind", "outcome"])  # og|video, ok|failed
 RENDER_SECONDS = Histogram("wrapped_render_seconds", "Time to render and upload one file", ["kind"],
-                           buckets=(1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180))
+                           buckets=(1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480))
+RENDER_FRAMES = Counter("wrapped_render_frames", "Video frames captured (render seconds / frames = time per frame)")
 RENDER_QUEUE = Gauge("wrapped_render_queue_depth", "Renders waiting or in flight")
 QUEUE_DEPTH = Gauge("wrapped_queue_depth", "Jobs waiting in the stream")
 QUEUE_PENDING = Gauge("wrapped_queue_pending", "Jobs claimed by a worker but not finished")
