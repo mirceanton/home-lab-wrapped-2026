@@ -41,6 +41,19 @@ let entrance;
 
 function show(panel) {
   for (const section of [landing, loading, player]) section.hidden = section !== panel;
+  document.body.dataset.screen = panel.id;
+}
+
+function renderChapters(identity) {
+  byId("rail-repo").textContent = `${identity.repo} · ${identity.year}`;
+  byId("chapters").replaceChildren(...cards.map((card, position) => {
+    const item = element("li");
+    const button = element("button", "chapter", card.name);
+    button.type = "button";
+    button.addEventListener("click", () => showCard(position));
+    item.append(button);
+    return item;
+  }));
 }
 
 function formMessage(message, invalid = false) {
@@ -305,6 +318,11 @@ function showCard(target) {
   const last = index === cards.length - 1;
   const focused = document.activeElement;
   player.dataset.theme = card.theme;
+  document.body.dataset.theme = card.theme;
+  byId("chapters").querySelectorAll(".chapter").forEach((chapter, position) => {
+    if (position === index) chapter.setAttribute("aria-current", "step");
+    else chapter.removeAttribute("aria-current");
+  });
   scene.replaceChildren(card.node);
   scene.scrollTop = 0;
   previous.disabled = index === 0;
@@ -331,6 +349,7 @@ function play(report, identity) {
     track.append(fill);
     return track;
   }));
+  renderChapters(identity);
   show(player);
   showCard(0);
   scene.focus({ preventScroll: true });
@@ -350,6 +369,7 @@ function returnToForm() {
   const url = new URL(location.href);
   for (const key of ["demo", "repo", "year"]) url.searchParams.delete(key);
   history.replaceState(null, "", url);
+  delete document.body.dataset.theme;
   show(landing);
   repoInput.focus();
 }
@@ -361,6 +381,7 @@ form.addEventListener("submit", (event) => {
 repoInput.addEventListener("input", () => formMessage(""));
 byId("cancel").addEventListener("click", returnToForm);
 byId("close").addEventListener("click", returnToForm);
+byId("rail-new").addEventListener("click", returnToForm);
 previous.addEventListener("click", () => move(-1));
 next.addEventListener("click", () => move(1));
 autoplay.addEventListener("click", () => {
@@ -390,6 +411,11 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (player.hidden || event.target.closest("input, select, textarea")) return;
+  if (event.key === " " && !event.target.closest("button, a")) {
+    event.preventDefault();
+    autoplay.click();
+    return;
+  }
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
     move(event.key === "ArrowLeft" ? -1 : 1);
