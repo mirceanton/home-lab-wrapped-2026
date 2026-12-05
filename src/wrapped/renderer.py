@@ -202,7 +202,8 @@ class Renderer:
         """Frames [start, stop) into an H.264 file. The page plays (without capturing) up to start."""
         ffmpeg = await asyncio.create_subprocess_exec(
             "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", str(FPS),
-            "-c:v", "mjpeg", "-i", "-", "-vf", f"scale={VIDEO_SIZE[0]}:{VIDEO_SIZE[1]}:flags=lanczos",
+            "-c:v", "mjpeg", "-i", "-", "-vf", f"scale={VIDEO_SIZE[0]}:{VIDEO_SIZE[1]}:flags=lanczos:out_range=tv,format=yuv420p",
+            "-color_range", "tv",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
             "-movflags", "+faststart", "-an", str(path),
             stdin=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
