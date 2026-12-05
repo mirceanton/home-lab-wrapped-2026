@@ -1,5 +1,5 @@
 import { buildCards, element, label } from "./cards.js";
-import { animateCard, iris } from "./motion.js";
+import { animateCard, transition } from "./motion.js";
 
 const DEFAULT_YEAR = 2026;
 const POLL_DELAY = 2_000;
@@ -300,9 +300,8 @@ function showCard(target) {
   entrance = undefined;
   const gsap = window.gsap;
   const animated = Boolean(gsap) && !motion.matches;
-  const direction = target < index ? -1 : 1;
-  const wipe = animated && player.dataset.theme && player.dataset.theme !== cards[target].theme
-    ? iris(gsap, player, direction) : null;
+  const wipe = animated && player.dataset.theme && target !== index
+    ? transition(gsap, player, cards[target].theme) : null;
   index = target;
   elapsed = 0;
   const card = cards[index];
@@ -328,7 +327,7 @@ function showCard(target) {
   });
   updateAutoplay();
   wipe?.();
-  if (animated && !last) entrance = animateCard(gsap, card, player, direction);
+  if (animated) entrance = animateCard(gsap, card, player);
   schedule();
 }
 
@@ -343,6 +342,7 @@ function play(report, identity) {
   }));
   renderChapters(identity);
   show(player);
+  delete player.dataset.theme;
   showCard(0);
   scene.focus({ preventScroll: true });
 }

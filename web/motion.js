@@ -1,145 +1,395 @@
-// Card motion: an iris wipe between themes, word-by-word headlines, count-ups and
-// springy lists. Everything runs inside one gsap.context so showCard can revert it.
+// Per-card choreography, ported from the 2026 Short (docs/short-reference/index.html).
+// Shared vocabulary: masked line rises, back-out pops, count-ups, fly-ins, drifting shapes,
+// and a different wipe for every card. Each card mixes a few of these with its own timing and
+// one signature moment, so no two cards move the same way.
 // Callers skip all of this when GSAP is missing or the viewer prefers reduced motion.
 
 const numbers = new Intl.NumberFormat("en-US");
+const T = 0.5; // wipe length
 
-// Wrap each word of a heading's own text in a span so it can rise in on its own.
-// Child elements (year, bot suffix) move as single units. Idempotent per node.
-function splitWords(heading) {
-  if (heading.dataset.split) return heading.querySelectorAll(":scope > .word, :scope > :not(.word)");
-  heading.dataset.split = "1";
-  for (const child of [...heading.childNodes]) {
-    if (child.nodeType !== Node.TEXT_NODE || !child.textContent.trim()) continue;
-    const parts = child.textContent.split(/(\s+)/);
-    const fragment = document.createDocumentFragment();
-    for (const part of parts) {
-      if (!part) continue;
-      if (/^\s+$/.test(part)) fragment.append(part);
-      else {
-        const word = document.createElement("span");
-        word.className = "word";
-        word.textContent = part;
-        fragment.append(word);
+// ---------- text masks ----------
+
+// Wrap each word of a heading (and each child element, e.g. the year or "[bot]") in a mask.
+function maskWords(heading) {
+  if (!heading.dataset.masked) {
+    heading.dataset.masked = "words";
+    for (const child of [...heading.childNodes]) {
+      if (child.nodeType === Node.TEXT_NODE) {
+        const fragment = document.createDocumentFragment();
+        for (const part of child.textContent.split(/(\s+)/)) {
+          if (!part) continue;
+          if (/^\s+$/.test(part)) fragment.append(part);
+          else fragment.append(mask(document.createTextNode(part)));
+        }
+        child.replaceWith(fragment);
+      } else if (child.nodeType === Node.ELEMENT_NODE && !child.classList.contains("ln")) {
+        const wrapper = mask();
+        child.replaceWith(wrapper);
+        wrapper.firstChild.append(child);
       }
     }
-    child.replaceWith(fragment);
   }
-  return heading.querySelectorAll(":scope > .word, :scope > :not(.word)");
+  return heading.querySelectorAll(":scope > .ln > span");
 }
 
-// Count a formatted number ("3,011", "42%") up from zero, ending on the exact original text.
-function countUp(gsap, node, duration, delay) {
-  const original = node.firstChild?.nodeType === Node.TEXT_NODE ? node.firstChild : null;
-  if (!original) return;
-  const text = original.textContent;
-  const match = text.match(/^(\D*)([\d,]+)(\D*)$/);
-  if (!match) return;
-  const target = Number(match[2].replace(/,/g, ""));
-  if (!Number.isFinite(target) || target < 2) return;
-  const state = { value: 0 };
-  gsap.to(state, {
-    value: target,
-    duration,
-    delay,
-    ease: "power3.out",
-    onUpdate: () => { original.textContent = `${match[1]}${numbers.format(Math.round(state.value))}${match[3]}`; },
-    onComplete: () => { original.textContent = text; },
-    onInterrupt: () => { original.textContent = text; },
-  });
-  // gsap.context().revert() doesn't know about text, so restore it on revert too.
-  return () => { original.textContent = text; };
+// Wrap a whole block (eyebrow, caption) in one mask so it rises as a line.
+function maskBlock(el) {
+  if (!el.dataset.masked) {
+    el.dataset.masked = "block";
+    const wrapper = mask();
+    wrapper.classList.add("block");
+    wrapper.firstChild.append(...el.childNodes);
+    el.append(wrapper);
+  }
+  return el.querySelector(":scope > .ln > span");
 }
 
-let wipe;
+function mask(content) {
+  const outer = document.createElement("span");
+  outer.className = "ln";
+  const inner = document.createElement("span");
+  if (content) inner.append(content);
+  outer.append(inner);
+  return outer;
+}
 
-// Paint the outgoing theme on an overlay, then shrink it away toward where the tap came from.
-export function iris(gsap, player, direction) {
-  const style = getComputedStyle(player);
-  wipe ??= Object.assign(document.createElement("div"), { className: "theme-wipe" });
-  wipe.setAttribute("aria-hidden", "true");
-  wipe.style.backgroundColor = style.backgroundColor;
-  wipe.style.backgroundImage = style.backgroundImage;
-  player.querySelector(".story-art").after(wipe);
+// ---------- the wipe between cards ----------
+
+const WIPES = {
+  commits: ["circle(0% at 50% 55%)", "circle(150% at 50% 55%)"],
+  artist: ["inset(100% 0% 0% 0%)", "inset(0% 0% 0% 0%)"],
+  genres: ["circle(0% at 88% 8%)", "circle(170% at 88% 8%)"],
+  repeat: ["polygon(0% 0%, 0% 0%, 0% 0%, 0% 0%)", "polygon(0% 0%, 220% 0%, 0% 220%, 0% 0%)"],
+  bot: ["inset(0% 0% 0% 100%)", "inset(0% 0% 0% 0%)"],
+  apps: ["inset(50% 0% 50% 0%)", "inset(0% 0% 0% 0%)"],
+  night: ["inset(0% 0% 100% 0%)", "inset(0% 0% 0% 0%)"],
+  peak: ["circle(0% at 18% 90%)", "circle(170% at 18% 90%)"],
+  personality: ["polygon(100% 0%, 100% 0%, 100% 0%, 100% 0%)", "polygon(100% 0%, -120% 0%, 100% 220%, 100% 0%)"],
+  summary: ["inset(100% 0% 0% 0%)", "inset(0% 0% 0% 0%)"],
+  intro: ["circle(0% at 50% 50%)", "circle(150% at 50% 50%)"],
+};
+
+let ghost;
+let wiping;
+
+function clearWipe(player) {
+  wiping?.kill();
+  wiping = undefined;
+  ghost?.remove();
+  ghost = undefined;
+  player.style.removeProperty("clip-path");
+}
+
+// Freeze the outgoing card underneath, then wipe the new one in over it with the card's own shape.
+// Call before the content swaps; the returned function starts the wipe once the new card is in.
+export function transition(gsap, player, theme) {
+  clearWipe(player);
+  ghost = player.cloneNode(true);
+  ghost.removeAttribute("id");
+  ghost.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.inert = true;
+  ghost.classList.add("ghost");
+  const canvases = player.querySelectorAll("canvas");
+  ghost.querySelectorAll("canvas").forEach((canvas, i) => canvas.getContext("2d")?.drawImage(canvases[i], 0, 0));
+  player.before(ghost);
   return () => {
-    const x = direction < 0 ? "12%" : "88%";
-    gsap.fromTo(wipe,
-      { clipPath: `circle(150% at ${x} 88%)` },
-      { clipPath: `circle(0% at ${x} 88%)`, duration: .55, ease: "power3.inOut",
-        onComplete: () => wipe.remove() });
+    const [from, to] = WIPES[theme] || WIPES.commits;
+    const outgoing = ghost;
+    wiping = gsap.timeline({ onComplete: () => clearWipe(player) })
+      .to(outgoing.querySelector(".scene"), { scale: 0.92, yPercent: -3, duration: T, ease: "power2.in" }, 0)
+      .fromTo(player, { clipPath: from }, { clipPath: to, duration: T, ease: "power3.inOut" }, 0);
   };
 }
 
-export function animateCard(gsap, card, player, direction) {
-  const restores = [];
-  const node = card.node;
-  const shift = direction < 0 ? -1 : 1;
-  const context = gsap.context(() => {
-    const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
+// ---------- shared moves ----------
 
-    // Background shapes: swing in, then keep drifting while the card is up.
-    const shapes = player.querySelectorAll(".story-art i");
-    tl.from(shapes, {
-      scale: 0, rotation: (i) => (i % 2 ? 1 : -1) * 70 * shift, opacity: 0,
-      duration: .8, stagger: .08, ease: "back.out(1.6)",
-    }, 0);
-    shapes.forEach((shape, i) => {
-      gsap.to(shape, {
-        y: i % 2 ? -14 : 12, x: i === 2 ? -10 : 6, rotation: `+=${i % 2 ? -8 : 10}`,
-        duration: 3 + i * .7, ease: "sine.inOut", yoyo: true, repeat: -1, delay: .8,
-      });
-    });
+function helpers(gsap, tl, restores) {
+  const rise = (targets, at, stagger = 0.07, duration = 0.62) => {
+    if (targets && (targets.length ?? 1)) {
+      tl.fromTo(targets, { yPercent: 118, rotation: 4 },
+        { yPercent: 0, rotation: 0, duration, stagger, ease: "power4.out", clearProps: "transform" }, at);
+    }
+  };
+  const pop = (targets, at, stagger = 0.06, duration = 0.6, ease = "back.out(1.9)") => {
+    if (targets && (targets.length ?? 1)) {
+      tl.from(targets, { scale: 0, duration, stagger, ease, clearProps: "transform" }, at);
+    }
+  };
+  const count = (node, at, duration = 1.1) => {
+    const text = node?.firstChild?.nodeType === Node.TEXT_NODE ? node.firstChild : null;
+    const match = text?.textContent.match(/^(\D*)([\d,]+)(\D*)$/);
+    if (!match) return;
+    const target = Number(match[2].replace(/,/g, ""));
+    if (!(target > 1)) return;
+    const original = text.textContent;
+    const state = { v: 0 };
+    tl.fromTo(state, { v: 0 }, {
+      v: target, duration, ease: "power3.out",
+      onUpdate: () => { text.textContent = `${match[1]}${numbers.format(Math.round(state.v))}${match[3]}`; },
+      onComplete: () => { text.textContent = original; },
+    }, at);
+    restores.push(() => { text.textContent = original; });
+  };
+  const beat = (targets, at, scale = 1.06, origin = "0% 50%") => {
+    if (targets && (targets.length ?? 1)) {
+      tl.to(targets, { scale, duration: 0.12, yoyo: true, repeat: 1, ease: "power2.out", transformOrigin: origin }, at);
+    }
+  };
+  // Ambient motion that keeps going until the viewer moves on.
+  const drift = (target, at, vars, duration = 3) => {
+    if (target) gsap.to(target, { ...vars, duration, ease: "sine.inOut", yoyo: true, repeat: -1, delay: at });
+  };
+  return { rise, pop, count, beat, drift };
+}
 
-    const children = [...node.children];
-    const headings = children.filter((child) => child.matches("h2"));
-    const others = children.filter((child) => !child.matches("h2"));
+// How each background shape arrives.
+function shapeIn(tl, shape, how, at) {
+  if (!shape) return;
+  const moves = {
+    pop: [{ scale: 0 }, 0.75, "back.out(1.9)"],
+    spin: [{ scale: 0, rotation: "-=90" }, 0.7, "back.out(2)"],
+    flyRight: [{ x: 500 }, 0.8, "power4.out"],
+    flyLeft: [{ x: -600 }, 0.8, "power4.out"],
+    rise: [{ y: 320, rotation: "-=40" }, 1, "power4.out"],
+    swell: [{ scale: 0.6, opacity: 0 }, 1.4, "sine.out"],
+  };
+  const [from, duration, ease] = moves[how];
+  tl.from(shape, { ...from, duration, ease }, at);
+}
 
-    // Everything except headlines slides in from the side we're travelling to.
-    tl.from(others, { opacity: 0, x: 28 * shift, duration: .5, stagger: .06, clearProps: "transform,opacity" }, .12);
+// ---------- per-card choreography ----------
 
-    // Headlines rise word by word.
-    headings.forEach((heading) => {
-      const words = splitWords(heading);
-      tl.from(words, {
-        yPercent: 90, rotation: 6 * shift, opacity: 0, duration: .6, stagger: .07,
-        ease: "back.out(1.7)", clearProps: "transform,opacity",
-      }, .05);
-    });
+const kids = (node, selector) => [...node.children].filter((child) => child.matches(selector));
+const blocks = (node) => kids(node, "p.eyebrow:not(.badge), .copy, .repo-name").map(maskBlock);
 
-    // Big numbers and list counts tick up.
-    node.querySelectorAll(".stat-number, .track-count, .app-grid dd").forEach((number, i) => {
-      const restore = countUp(gsap, number, number.matches(".stat-number") ? 1.3 : .9, .2 + i * .05);
-      if (restore) restores.push(restore);
-    });
-    node.querySelectorAll(".stat-number").forEach((number) => {
-      tl.from(number, { scale: .6, duration: .9, ease: "elastic.out(1, .55)", clearProps: "transform" }, .1);
-    });
+const CARDS = {
+  intro(m, node, [a, b, c]) {
+    shapeIn(m.tl, a, "pop", 0);
+    shapeIn(m.tl, b, "pop", 0.1);
+    shapeIn(m.tl, c, "flyRight", 0.3);
+    m.rise(maskWords(node.querySelector("h2")), 0.05, 0.09, 0.7);
+    m.rise(blocks(node), 0.7, 0.1);
+    m.pop(node.querySelector(".badge"), 1);
+    m.drift(a, 0.8, { x: -40, y: 30 }, 2.6);
+    m.drift(b, 0.9, { x: 60, y: -40, rotation: 25 }, 3.2);
+    m.drift(c, 1.1, { x: -60 }, 2.4);
+  },
 
-    // Badges pop.
-    tl.from(node.querySelectorAll(".badge"), {
-      scale: 0, rotation: -8, duration: .55, ease: "back.out(2.2)", clearProps: "transform",
-    }, .35);
+  commits(m, node, [a, b, c]) {
+    shapeIn(m.tl, a, "pop", 0);
+    shapeIn(m.tl, b, "pop", 0.1);
+    shapeIn(m.tl, c, "spin", 0.2);
+    const heading = node.querySelector("h2");
+    const [number, word] = maskWords(heading);
+    m.rise(blocks(node).slice(0, 1), 0.15);
+    m.rise(number, 0.2, 0, 0.6);
+    m.count(heading.querySelector(".stat-number"), 0.2, 1.3);
+    m.beat(number.parentElement, 1.5);
+    m.rise(word, 0.45);
+    m.rise(blocks(node).slice(1), 1.1, 0.09);
+    m.tl.from(node.querySelector(".share-meter span"), { scaleX: 0, transformOrigin: "0% 50%", duration: 1, ease: "power4.out", clearProps: "transform" }, 1.3);
+    m.drift(a, 0.6, { x: 50, y: 40 }, 3);
+    m.drift(b, 0.6, { x: -50, y: -30 }, 3.4);
+    m.drift(c, 0.9, { rotation: "+=140" }, 4);
+  },
 
-    // Ranked rows cascade in, then their bars fill.
+  // Tease, then burst: the name lands late and big.
+  artist(m, node, [ring, b]) {
+    const [label, ...rest] = blocks(node);
+    m.rise(label, 0.1, 0, 0.7);
+    shapeIn(m.tl, ring, "spin", 0.45);
+    m.tl.from(ring, { scale: 1.6, duration: 0.6, ease: "power3.out" }, 0.45);
+    shapeIn(m.tl, b, "pop", 0.55);
+    m.rise(maskWords(node.querySelector("h2")), 0.55, 0.12, 0.65);
+    m.tl.from(node.querySelector(".badge"), { scale: 0, rotation: -10, duration: 0.75, ease: "back.out(1.6)", clearProps: "transform" }, 0.9);
+    m.rise(rest, 1.15);
     const rows = node.querySelectorAll(".track-list li");
-    tl.from(rows, { x: 60 * shift, opacity: 0, duration: .5, stagger: .07, clearProps: "transform,opacity" }, .3);
-    tl.from(node.querySelectorAll(".track-bar"), {
-      scaleX: 0, duration: .7, stagger: .07, ease: "power2.out", clearProps: "transform",
-    }, .55);
+    m.tl.from(rows, { xPercent: -110, duration: 0.6, stagger: 0.12, ease: "power4.out", clearProps: "transform" }, 1.3);
+    m.tl.from(node.querySelectorAll(".track-bar"), { scaleX: 0, duration: 0.8, stagger: 0.25, ease: "power4.out", clearProps: "transform" }, 1.6);
+    node.querySelectorAll(".track-count").forEach((n, i) => m.count(n, 1.3 + i * 0.12, 0.9));
+    m.tl.to(node.querySelector("h2"), { rotation: -3, duration: 0.5, yoyo: true, repeat: 1, ease: "sine.inOut", transformOrigin: "0% 100%" }, 2.4);
+    m.drift(ring, 1.2, { x: -30, y: 40, scale: 1.1 }, 3);
+    m.drift(b, 1.2, { x: -50, y: -50 }, 3.6);
+  },
 
-    // Meters and charts grow.
-    tl.from(node.querySelectorAll(".share-meter span"), {
-      width: 0, duration: 1.1, ease: "power2.inOut", clearProps: "width",
-    }, .45);
-    tl.from(node.querySelectorAll(".chart-bars span"), {
-      scaleY: 0, duration: .6, stagger: { each: .02, from: "center" },
-      ease: "back.out(2)", transformOrigin: "bottom center", clearProps: "transform",
-    }, .35);
-    tl.from(node.querySelectorAll(".app-grid > div"), {
-      y: 24, scale: .9, opacity: 0, duration: .5, stagger: .08, ease: "back.out(1.8)",
-      clearProps: "transform,opacity",
-    }, .3);
-  }, node);
+  // Each genre is its own beat: name rises, then its bar shoots across.
+  genres(m, node, [a, b, c]) {
+    shapeIn(m.tl, a, "pop", 0);
+    shapeIn(m.tl, b, "pop", 0.1);
+    shapeIn(m.tl, c, "pop", 0.2);
+    m.rise(blocks(node).slice(0, 1), 0.1);
+    m.rise(maskWords(node.querySelector("h2")), 0.15, 0.08);
+    node.querySelectorAll(".track-list li").forEach((row, i) => {
+      const at = 0.55 + i * 0.16;
+      m.rise([...row.children].filter((cell) => !cell.matches(".track-bar")).map(maskBlock), at, 0.04);
+      const bar = row.querySelector(".track-bar");
+      if (bar) m.tl.from(bar, { scaleX: 0, duration: 0.8, ease: "power4.out", clearProps: "transform" }, at + 0.1);
+    });
+    m.rise(blocks(node).slice(1), 1.5);
+    m.drift(a, 0.8, { x: -60, y: 70 }, 3.4);
+    m.drift(b, 0.9, { x: 70, rotation: 30 }, 3.3);
+    m.drift(c, 0.9, { x: -50, y: -40 }, 3);
+  },
+
+  // Rows slam in from the left; the number one gets a beat.
+  repeat(m, node, [a, b, c]) {
+    shapeIn(m.tl, a, "pop", 0);
+    shapeIn(m.tl, b, "spin", 0.15);
+    shapeIn(m.tl, c, "flyLeft", 0.2);
+    m.rise(maskWords(node.querySelector("h2")), 0.1, 0.08);
+    m.rise(blocks(node).slice(0, 1), 0.05);
+    const rows = node.querySelectorAll(".track-list li");
+    m.tl.from(rows, { xPercent: -130, duration: 0.6, stagger: 0.1, ease: "power4.out", clearProps: "transform" }, 0.35);
+    node.querySelectorAll(".track-count").forEach((n, i) => m.count(n, 0.4 + i * 0.1, 0.8));
+    m.beat(rows[0], 1.25, 1.05, "50% 50%");
+    m.rise(blocks(node).slice(1), 1.1, 0.1);
+    m.drift(a, 0.9, { x: 70, y: 60 }, 3.6);
+    m.drift(b, 1, { rotation: "+=70", x: -40 }, 3.8);
+    m.drift(c, 1.1, { x: 140 }, 3.2);
+  },
+
+  // The bot's card spins like a record and its tracks come in from the right.
+  bot(m, node, [a, disc, c]) {
+    if (disc) {
+      m.tl.from(disc, { x: 500, rotation: "-=120", duration: 0.9, ease: "power4.out" }, 0);
+      m.tl.to(disc, { rotation: "+=360", duration: 4, ease: "none", repeat: -1 }, 0.9);
+    }
+    shapeIn(m.tl, a, "pop", 0.05);
+    shapeIn(m.tl, c, "spin", 0.2);
+    m.rise(maskWords(node.querySelector("h2")), 0.1, 0.08);
+    m.rise(blocks(node), 0.55, 0.1);
+    node.querySelectorAll(".group").forEach((group, i) => {
+      const at = 0.75 + i * 0.35;
+      m.rise(maskBlock(group.querySelector("h3")), at);
+      m.tl.from(group.querySelectorAll("li"), { xPercent: 120, duration: 0.55, stagger: 0.08, ease: "power4.out", clearProps: "transform" }, at + 0.1);
+      group.querySelectorAll(".track-count").forEach((n, j) => m.count(n, at + 0.1 + j * 0.08, 0.8));
+    });
+    m.drift(a, 1, { x: 60, y: 50 }, 2.9);
+    m.drift(c, 1, { rotation: "-=60", y: 40 }, 2.8);
+  },
+
+  // Stats land, then the skipped apps get struck out and the card shudders.
+  apps(m, node, [a, b]) {
+    shapeIn(m.tl, a, "pop", 0);
+    shapeIn(m.tl, b, "pop", 0.1);
+    m.rise(blocks(node).slice(0, 1), 0.05);
+    m.rise(maskWords(node.querySelector("h2")), 0.1, 0.1, 0.6);
+    const cells = node.querySelectorAll(".app-grid > div");
+    m.tl.from(cells, { y: 120, opacity: 0, duration: 0.55, stagger: 0.12, ease: "power4.out", clearProps: "transform,opacity" }, 0.5);
+    node.querySelectorAll(".app-grid dd").forEach((n, i) => m.count(n, 0.55 + i * 0.12, 1));
+    m.rise(kids(node, ".copy, .samples").map(maskBlock), 0.9, 0.12);
+    const skipped = [...node.querySelectorAll(".samples")].find((p) => p.textContent.startsWith("Skipped"));
+    if (skipped) {
+      const strike = document.createElement("i");
+      strike.className = "strike";
+      strike.setAttribute("aria-hidden", "true");
+      skipped.append(strike);
+      m.restores.push(() => strike.remove());
+      m.tl.fromTo(strike, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power3.inOut" }, 1.7);
+      m.tl.to(skipped, { opacity: 0.55, duration: 0.3 }, 1.95);
+      m.tl.fromTo(node, { x: 0 }, { x: 10, duration: 0.05, yoyo: true, repeat: 3, ease: "none", clearProps: "transform" }, 2);
+    }
+    m.drift(a, 1, { x: -50, y: -40, rotation: 20 }, 3.2);
+    m.drift(b, 1, { x: 60 }, 3.4);
+  },
+
+  // The moon comes up, the last commit types itself out.
+  night(m, node, [moon, hill, star]) {
+    if (moon) {
+      m.tl.from(moon, { y: 320, rotation: "-=40", duration: 1, ease: "power4.out" }, 0);
+      m.drift(moon, 1, { y: 14, rotation: "+=12" }, 3);
+    }
+    if (hill) m.tl.from(hill, { y: 300, duration: 0.8, ease: "power3.out" }, 0.1);
+    if (star) {
+      m.tl.from(star, { scale: 0, duration: 0.4, ease: "back.out(3)" }, 0.3);
+      m.tl.to(star, { opacity: 0.25, duration: 0.5, yoyo: true, repeat: -1, ease: "sine.inOut" }, 0.9);
+    }
+    const heading = node.querySelector("h2");
+    const [number, word] = maskWords(heading);
+    m.rise(blocks(node).slice(0, 1), 0.1);
+    m.rise(number, 0.15, 0, 0.6);
+    m.count(heading.querySelector(".stat-number"), 0.15, 0.9);
+    m.rise(word, 0.4);
+    m.rise(blocks(node).slice(1), 0.7, 0.08);
+    const terminal = node.querySelector(".terminal");
+    if (terminal) {
+      m.tl.from(terminal, { y: 80, opacity: 0, duration: 0.5, ease: "power4.out", clearProps: "transform,opacity" }, 1.05);
+      const subject = terminal.querySelector("p:last-child:not(.eyebrow)");
+      if (subject) {
+        const text = subject.textContent;
+        const caret = document.createElement("span");
+        caret.className = "caret";
+        caret.setAttribute("aria-hidden", "true");
+        const typed = document.createTextNode("");
+        const state = { n: 0 };
+        subject.replaceChildren(typed, caret);
+        m.tl.to(state, {
+          n: text.length, duration: Math.min(1.6, text.length * 0.025), ease: "none",
+          onUpdate: () => { typed.data = text.slice(0, Math.round(state.n)); },
+        }, 1.35);
+        m.tl.to(caret, { opacity: 0, duration: 0.01, yoyo: true, repeat: -1, repeatDelay: 0.4 }, 1.35);
+        m.restores.push(() => { subject.textContent = text; });
+      }
+    }
+  },
+
+  // Bars build like a level meter, then the peak hour pulses.
+  peak(m, node, [a, b, c]) {
+    shapeIn(m.tl, a, "pop", 0);
+    shapeIn(m.tl, b, "pop", 0.1);
+    shapeIn(m.tl, c, "flyRight", 0.2);
+    m.rise(maskWords(node.querySelector("h2")), 0.05, 0.1, 0.65);
+    m.rise(blocks(node), 0.45, 0.1);
+    node.querySelectorAll(".timing-detail").forEach((group, i) => {
+      const at = 0.6 + i * 0.45;
+      m.rise(kids(group, "h3, .eyebrow").map(maskBlock), at, 0.08);
+      const bars = group.querySelectorAll(".chart-bars span");
+      m.tl.from(bars, { scaleY: 0, duration: 0.25, stagger: 0.025, ease: "back.out(2)", transformOrigin: "50% 100%", clearProps: "transform" }, at + 0.2);
+      const peakBar = group.querySelector(".chart-bars .highlight");
+      if (peakBar) m.tl.to(peakBar, { scaleY: 1.18, duration: 0.15, yoyo: true, repeat: 1, ease: "power2.out", transformOrigin: "50% 100%" }, at + 0.25 + bars.length * 0.025);
+    });
+    m.drift(a, 0.8, { x: -60, y: 50 }, 3.5);
+    m.drift(b, 0.9, { x: 80, rotation: 30 }, 3.4);
+    m.drift(c, 1, { x: -120 }, 3.2);
+  },
+
+  // The eyes open, look around and blink.
+  personality(m, node, [a, b, c]) {
+    shapeIn(m.tl, a, "pop", 0);
+    shapeIn(m.tl, b, "pop", 0.1);
+    shapeIn(m.tl, c, "flyRight", 0.1);
+    const eyes = node.querySelectorAll(".personality-art i");
+    m.tl.from(eyes, { scale: 0, duration: 0.6, stagger: 0.08, ease: "back.out(2.2)" }, 0);
+    m.tl.to(eyes, { x: 8, duration: 0.5, ease: "power3.inOut" }, 0.7);
+    m.tl.to(eyes, { scaleY: 0.1, duration: 0.1, yoyo: true, repeat: 1, ease: "power2.in" }, 1.45);
+    m.tl.to(eyes, { x: -6, duration: 0.5, ease: "power3.inOut" }, 1.8);
+    m.rise(blocks(node).slice(0, 1), 0.15);
+    m.rise(maskWords(node.querySelector("h2")), 0.2, 0.1, 0.7);
+    m.rise(blocks(node).slice(1), 0.8, 0.12);
+    m.drift(a, 0.6, { x: 60, y: -40 }, 2.6);
+    m.drift(b, 0.6, { x: -50, y: -40 }, 2.6);
+    m.drift(c, 0.9, { x: -90 }, 2.3);
+  },
+
+  // The share card rises into place.
+  summary(m, node) {
+    const canvas = node.querySelector("canvas");
+    if (canvas) m.tl.from(canvas, { y: 260, scale: 0.9, rotation: -3, duration: 0.8, ease: "power4.out", clearProps: "transform" }, 0);
+    m.rise(kids(node.querySelector(".summary-content") || node, ".copy").map(maskBlock), 0.5);
+    m.tl.from(node.querySelectorAll(".summary-actions > *"), { y: 50, opacity: 0, duration: 0.5, stagger: 0.12, ease: "power3.out", clearProps: "transform,opacity" }, 0.6);
+  },
+};
+
+export function animateCard(gsap, card, player) {
+  const restores = [];
+  const recipe = CARDS[card.theme];
+  const context = gsap.context(() => {
+    if (!recipe) return;
+    const tl = gsap.timeline();
+    const m = { tl, restores, ...helpers(gsap, tl, restores) };
+    recipe(m, card.node, [...player.querySelectorAll(".story-art i")]);
+  }, card.node);
   return {
     revert() {
       context.revert();
