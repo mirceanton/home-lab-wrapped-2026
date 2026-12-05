@@ -29,7 +29,10 @@ GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")  # optional, raises the metada
 SKIP_GITHUB_CHECK = os.environ.get("SKIP_GITHUB_CHECK", "").lower() in ("1", "true", "yes")
 
 RATE_LIMIT_PER_HOUR = _int("RATE_LIMIT_PER_HOUR", 20)  # new jobs per client IP
-CLIENT_IP_HEADER = os.environ.get("CLIENT_IP_HEADER", "cf-connecting-ip")
+# Header holding the real client IP, set by a proxy you trust (e.g. x-envoy-external-address
+# behind Envoy Gateway, cf-connecting-ip behind Cloudflare). Empty = use the socket peer.
+# Never point this at a header clients can set themselves when nothing overwrites it.
+CLIENT_IP_HEADER = os.environ.get("CLIENT_IP_HEADER", "")
 MAX_QUEUE_DEPTH = _int("MAX_QUEUE_DEPTH", 500)
 
 CURRENT_YEAR = dt.date.today().year

@@ -69,7 +69,9 @@ app = FastAPI(title="homelab-wrapped", lifespan=lifespan, docs_url=None, redoc_u
 
 
 def client_ip(req: Request) -> str:
-    return req.headers.get(s.CLIENT_IP_HEADER) or (req.client.host if req.client else "unknown")
+    ip = req.headers.get(s.CLIENT_IP_HEADER, "") if s.CLIENT_IP_HEADER else ""
+    ip = ip.split(",")[-1].strip()  # if it's a list, the last hop is the one our proxy added
+    return ip or (req.client.host if req.client else "unknown")
 
 
 async def current(db, repo: str, year: int) -> dict:

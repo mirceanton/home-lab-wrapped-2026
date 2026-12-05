@@ -33,7 +33,7 @@ PYTHONPATH=src python3 -m wrapped.cli /tmp/home-ops.git --year 2026
 | `AMQP_URL` | api, worker | `amqp://guest:guest@localhost:5672/` |
 | `REDIS_URL` | api, worker | `redis://localhost:6379/0` (Dragonfly works) |
 | `GITHUB_TOKEN` | api | empty: unauthenticated metadata lookups (60/h) |
-| `MAX_REPO_KB`, `RATE_LIMIT_PER_HOUR`, `MAX_QUEUE_DEPTH`, `CLIENT_IP_HEADER` | api | 1 GB, 20, 500, `cf-connecting-ip` |
+| `MAX_REPO_KB`, `RATE_LIMIT_PER_HOUR`, `MAX_QUEUE_DEPTH`, `CLIENT_IP_HEADER` | api | 1 GB, 20, 500, empty (socket peer) |
 | `RESULT_TTL_SECONDS`, `MAX_ATTEMPTS`, `CLONE_TIMEOUT_SECONDS` | worker | 24 h, 3, 180 |
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_DAILY_TOKEN_BUDGET` | worker | off; any OpenAI-compatible endpoint |
 | `SKIP_GITHUB_CHECK` | api | dev only |
