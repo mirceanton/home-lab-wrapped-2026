@@ -65,6 +65,9 @@ The Share button (in the story header, on every card) shares `/s/{owner}/{name}/
 Graph tags and a 1200x630 preview of that card; people get redirected to `/?repo=...&year=...&card=N`, which plays the
 cached Wrapped from that card, with the landing form one tap away to make their own. The summary card also has
 "Download video" (`/s/{owner}/{name}/{year}/wrapped.mp4`, about a minute to render the first time, then cached).
+The player pre-renders it once the viewer reaches card 3 (`POST .../wrapped.mp4/warm`), so it's usually ready by
+the summary card. Videos render one at a time; if one is already rendering the pre-render is skipped and the
+download renders on demand.
 
 The gateway must route `/s/` to the renderer (port 8001), next to `/api/` to the api (see `web/nginx.dev.conf`).
 Give it a PVC at `/data`. Nothing prunes that volume; delete it when you take the app down.

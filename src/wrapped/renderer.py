@@ -52,6 +52,7 @@ class Renderer:
         self.pw = None
         self.browser = None
         self.slots = asyncio.Semaphore(s.RENDER_CONCURRENCY)
+        self.video_lock = asyncio.Lock()  # videos take ~1 min of most of the CPU: one at a time
         self.inflight: dict[Path, asyncio.Task] = {}
 
     async def start(self) -> None:
@@ -161,7 +162,7 @@ class Renderer:
 
     async def video(self, repo: str, year: int, report: dict, out: Path) -> None:
         """Records the player playing itself, then re-encodes it as H.264 that phones and socials accept."""
-        async with self.slots:
+        async with self.video_lock, self.slots:
             tmp = Path(tempfile.mkdtemp(prefix="video-", dir=out.parent))
             try:
                 ctx = await self.context(report, repo, year, viewport=VIEWPORT, record_video_dir=str(tmp),
@@ -393,27 +394,63 @@ async def story_image(owner: str, name: str, year: int, card: int, req: Request)
     return await card_file(owner, name, year, card, req, "card")
 
 
+def video_job(req: Request, repo: str, year: int, where: Path, out: Path):
+    async def make():
+        report = await settled_report(req.app.state.db, repo, year, where)
+        where.mkdir(parents=True, exist_ok=True)
+        try:
+            await asyncio.wait_for(renderer.video(repo, year, report, out),
+                                   s.RENDER_TIMEOUT + MAX_CARDS * CARD_SECONDS)
+        except Exception:
+            log.exception("video failed for %s %s", repo, year)
+            raise HTTPException(502, "Couldn't render the video")
+        if not (where / "result.json").exists():
+            keep(where / "result.json", json.dumps(report).encode())
+        log.info("rendered video %s %s", repo, year)
+    return make
+
+
+@app.post("/s/{owner}/{name}/{year}/wrapped.mp4/warm", status_code=202)
+async def warm_video(owner: str, name: str, year: int, req: Request):
+    """The player calls this a few cards in, so the video is usually ready by the summary card.
+    Best effort: if another video is rendering it skips, and the download renders on demand."""
+    repo, year, where = target(owner, name, year)
+    out = where / "wrapped.mp4"
+    if out.exists():
+        return {"status": "ready"}
+    if out in renderer.inflight:
+        return {"status": "rendering"}
+    if renderer.video_lock.locked():
+        return {"status": "busy"}
+    if await load_report(req.app.state.db, repo, year, where) is None:
+        raise HTTPException(404, "That Wrapped isn't cached any more")
+    try:
+        await allow_render(req, cost=5)
+    except HTTPException:
+        return {"status": "limited"}
+
+    async def go():
+        try:
+            await renderer.once(out, video_job(req, repo, year, where, out))
+        except HTTPException as e:
+            log.info("warm video %s %s: %s", repo, year, e.detail)
+        except Exception:
+            log.exception("warm video failed")
+
+    task = asyncio.create_task(go())
+    background.add(task)
+    task.add_done_callback(background.discard)
+    return {"status": "rendering"}
+
+
 @app.get("/s/{owner}/{name}/{year}/wrapped.mp4")
 async def video(owner: str, name: str, year: int, req: Request):
     repo, year, where = target(owner, name, year)
     out = where / "wrapped.mp4"
     if not out.exists():
-        await allow_render(req, cost=5)
-
-        async def make():
-            report = await settled_report(req.app.state.db, repo, year, where)
-            where.mkdir(parents=True, exist_ok=True)
-            try:
-                await asyncio.wait_for(renderer.video(repo, year, report, out),
-                                       s.RENDER_TIMEOUT + MAX_CARDS * CARD_SECONDS)
-            except Exception:
-                log.exception("video failed for %s %s", repo, year)
-                raise HTTPException(502, "Couldn't render the video")
-            if not (where / "result.json").exists():
-                keep(where / "result.json", json.dumps(report).encode())
-            log.info("rendered video %s %s", repo, year)
-
-        await renderer.once(out, make)
+        if out not in renderer.inflight:  # joining a render already running costs nothing
+            await allow_render(req, cost=5)
+        await renderer.once(out, video_job(req, repo, year, where, out))
     return FileResponse(out, media_type="video/mp4", filename=f"{repo.replace('/', '-')}-{year}-wrapped.mp4",
                         headers={"Cache-Control": "public, max-age=86400"})
 

@@ -80,3 +80,28 @@ def test_png_comes_from_the_volume_without_rendering(client):
     (where / "og-2.png").write_bytes(b"og")
     assert c.get("/s/a/b/2026/2/og.png").content == b"og"
     assert c.get("/s/a/b/2026/2/image.png").content == b"story"
+
+
+def test_video_warm_is_cheap_when_ready_or_busy(client):
+    c, tmp = client
+    where = tmp / "a" / "b" / "2026"
+    where.mkdir(parents=True)
+    (where / "wrapped.mp4").write_bytes(b"mp4")
+    assert c.post("/s/a/b/2026/wrapped.mp4/warm").json() == {"status": "ready"}
+
+    (where / "wrapped.mp4").unlink()
+
+    async def hold():
+        await r.renderer.video_lock.acquire()
+
+    import asyncio
+    asyncio.run(hold())
+    try:  # another video is rendering: skip, the download will render on demand
+        assert c.post("/s/a/b/2026/wrapped.mp4/warm").json() == {"status": "busy"}
+    finally:
+        r.renderer.video_lock.release()
+
+
+def test_video_warm_unknown_wrapped(client):
+    c, _ = client
+    assert c.post("/s/x/y/2026/wrapped.mp4/warm").status_code == 404
