@@ -56,9 +56,15 @@ The api serves Prometheus metrics at `/metrics` (not routed publicly; the gatewa
 - `wrapped_requests_total{result}`: cache hits, new jobs and rejections by status code
 - `wrapped_jobs_total{outcome}`: done, failed, retried, dead
 - `wrapped_job_phase_seconds{phase}`: clone, stats, captions, art
+- `wrapped_job_seconds`: generation time per Wrapped, clone to playable (art excluded)
+- `wrapped_job_llm_tokens{kind}`: tokens per generation, per agent (captions, art)
 - `wrapped_queue_wait_seconds`, `wrapped_queue_depth`, `wrapped_queue_pending`, `wrapped_dead_letters`
 - `wrapped_llm_calls_total{kind,model,outcome}`, `wrapped_llm_tokens_total{kind,model}`
 - `wrapped_year_total{year,counter}` and `wrapped_year_unique_repos{year}`: durable totals kept in
   Dragonfly (`wrapped:stats:<year>`, plus a HyperLogLog of repos), so they survive pod restarts and
   short Prometheus retention. Counters: `submitted`, `generated`, `failed`, `art_generated`,
   `art_failed`, `llm_tokens_captions`, `llm_tokens_art`.
+- `wrapped_year_dist{year,metric,stat}`: durable count/sum/min/max per year (`wrapped:dist:<year>`),
+  for exact min/max/average. Metrics: `job_seconds`, `art_seconds`, `queue_wait_seconds`,
+  `queue_depth` (depth right after each submit), `tokens_captions`, `tokens_art`.
+  Percentiles come from the histograms above.

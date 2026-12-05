@@ -58,6 +58,8 @@ def add_art(db: redis.Redis, repo: str, year: int, result: dict) -> None:
         log.exception("persona art failed for %s %s", repo, year)
         art = None
     m.PHASE.labels(phase="art").observe(time.monotonic() - t0)
+    m.observe(db, "art_seconds", time.monotonic() - t0)
+    _record_tokens(db, "art")
     m.bump(db, "art_generated" if art else "art_failed")
     result["art_status"] = "done" if art else "failed"
     if art:
@@ -65,7 +67,15 @@ def add_art(db: redis.Redis, repo: str, year: int, result: dict) -> None:
     db.set(s.result_key(repo, year), json.dumps(result), keepttl=True)
 
 
+def _record_tokens(db: redis.Redis, kind: str) -> None:
+    tokens = (m.USAGE.get() or {}).get(kind)
+    if tokens:
+        m.JOB_TOKENS.labels(kind=kind).observe(tokens)
+        m.observe(db, f"tokens_{kind}", tokens)
+
+
 def run_job(db: redis.Redis, repo: str, year: int) -> None:
+    m.USAGE.set({})
     os.makedirs(s.SCRATCH_DIR, exist_ok=True)
     work = tempfile.mkdtemp(prefix="job-", dir=s.SCRATCH_DIR)
     try:
@@ -93,6 +103,9 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
         db.set(s.result_key(repo, year), json.dumps(result), ex=s.RESULT_TTL)
         set_status(db, repo, year, "done", s.RESULT_TTL)
         m.bump(db, "generated")
+        m.JOB_SECONDS.observe(time.monotonic() - t0)
+        m.observe(db, "job_seconds", time.monotonic() - t0)
+        _record_tokens(db, "captions")
         m.saw_repo(db, repo)
         log.info("done %s %s clone=%.1fs stats=%.1fs commits=%d", repo, year, t1 - t0,
                  time.monotonic() - t1, result["totals"]["commits"])
@@ -144,6 +157,7 @@ class Worker:
         enqueued_at = float(fields.get("enqueued_at", 0) or 0)
         if attempt == 1 and enqueued_at:
             m.QUEUE_WAIT.observe(max(0.0, time.time() - enqueued_at))
+            m.observe(self.db, "queue_wait_seconds", max(0.0, time.time() - enqueued_at))
         try:
             run_job(self.db, repo, year)
             m.JOBS.labels(outcome="done").inc()

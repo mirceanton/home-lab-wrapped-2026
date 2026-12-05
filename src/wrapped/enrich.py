@@ -100,6 +100,9 @@ def _chat(db, kind: str, model: str, system: str, user: str, max_tokens: int, ti
         _budget_ok(db, tokens)
         m.LLM_TOKENS.labels(kind=kind, model=model).inc(tokens)
         m.bump(db, f"llm_tokens_{kind}", tokens)
+        usage = m.USAGE.get()
+        if usage is not None:
+            usage[kind] = usage.get(kind, 0) + tokens
         out = json.loads(body["choices"][0]["message"]["content"])
         if not isinstance(out, dict):
             raise ValueError("not a JSON object")
