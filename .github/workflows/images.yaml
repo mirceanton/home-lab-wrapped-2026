@@ -36,6 +36,7 @@ jobs:
         include:
           - { image: api, context: ., target: api }
           - { image: worker, context: ., target: worker }
+          - { image: renderer, context: ., target: renderer }
           - { image: web, context: web, target: "" }
     steps:
       - uses: actions/checkout@v5
