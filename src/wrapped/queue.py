@@ -31,6 +31,14 @@ async def ensure_group_async(db) -> None:
             raise
 
 
+async def enqueue_async(db, fields: dict) -> None:
+    """XADD a job. If the stream is gone (Dragonfly wiped or restarted empty), recreate the
+    consumer group first: KEDA reads lag from it, so without it workers never scale up from 0."""
+    if not await db.exists(STREAM):
+        await ensure_group_async(db)
+    await db.xadd(STREAM, fields, maxlen=MAXLEN, approximate=True)
+
+
 def job_fields(repo: str, year: int, attempt: int = 1, not_before: float = 0, enqueued_at: float = 0) -> dict:
     return {"repo": repo, "year": str(year), "attempt": str(attempt), "not_before": str(not_before),
             "enqueued_at": str(enqueued_at)}
