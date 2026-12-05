@@ -38,4 +38,4 @@ Run this from the repository root.
 docker build -t homelab-wrapped-web web
 ```
 
-The unprivileged NGINX 1.30.6 Alpine image serves the player on port 8080. Place the web container on a network where `api` resolves to the Wrapped API. NGINX proxies `/api/` to `http://api:8000`, preserving the path and query string and forwarding host and client IP headers. It serves a Content Security Policy that allows local scripts and cdnjs, compresses JavaScript, CSS, and JSON with gzip, and caches assets and fonts for 30 days.
+The unprivileged NGINX 1.30.6 Alpine image serves the player on port 8080. In production the gateway routes `/api/` straight to the api Service, so the image's `nginx.conf` only serves static files and starts without any backend. For local runs, mount `nginx.dev.conf` over `/etc/nginx/conf.d/default.conf`; it also proxies `/api/` to `http://api:8000`. It serves a Content Security Policy that allows local scripts and cdnjs, compresses JavaScript, CSS, and JSON with gzip, and caches assets and fonts for 30 days.
