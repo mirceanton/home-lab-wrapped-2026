@@ -1,0 +1,49 @@
+---
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Work out the next version without releasing
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release and its tag
+    outputs:
+      released: ${{ steps.semver.outputs.should-release == 'true' && inputs.dry-run != true }}
+      tag: v${{ steps.semver.outputs.next-version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - id: semver
+        uses: mirceanton/action-semver-release@fea37a9e8b01bdcba71c60327a8b02c6a0e844a5 # v3.0.2
+        with:
+          github-token: ${{ github.token }}
+          dry-run: ${{ inputs.dry-run == true }}
+
+  # Tags created with GITHUB_TOKEN don't trigger other workflows, so build the images from here.
+  images:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yaml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
