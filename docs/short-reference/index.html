@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="en" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <title>Homelab Wrapped 2026</title>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Inter Display"; src: url("assets/fonts/InterDisplay-Black.otf") format("opentype"); font-weight: 900; font-style: normal; }
+      @font-face { font-family: "Inter Display"; src: url("assets/fonts/InterDisplay-ExtraBold.otf") format("opentype"); font-weight: 800; font-style: normal; }
+      @font-face { font-family: "JetBrains Mono"; src: url("assets/fonts/JetBrainsMono-Medium.ttf") format("truetype"); font-weight: 500; font-style: normal; }
+      @font-face { font-family: "JetBrains Mono"; src: url("assets/fonts/JetBrainsMono-SemiBold.ttf") format("truetype"); font-weight: 600; font-style: normal; }
+      @font-face { font-family: "JetBrains Mono"; src: url("assets/fonts/JetBrainsMono-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; }
+      @font-face { font-family: "JetBrains Mono"; src: url("assets/fonts/JetBrainsMono-ExtraBold.ttf") format("truetype"); font-weight: 800; font-style: normal; }
+      :root {
+        --ink: #160327;
+        --paper: #ffffff;
+        --lime: #d4ff3a;
+        --pink: #ff2d87;
+        --orange: #ff7a1a;
+        --violet: #6a1bff;
+        --blue: #1e3bff;
+        --yellow: #ffd60a;
+        --font-display: "Inter Display", sans-serif;
+        --font-mono: "JetBrains Mono", monospace;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1080px; height: 1920px; overflow: hidden;
+        background: #0c0418;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        position: relative; width: 1080px; height: 1920px; overflow: hidden;
+        font-family: var(--font-display);
+        background: #0c0418;
+      }
+      .scene { position: absolute; inset: 0; overflow: hidden; }
+      .bg { position: absolute; inset: 0; }
+      .shape { position: absolute; will-change: transform; }
+      /* Safe area: x 72..940, y 200..1460 */
+      .content {
+        position: absolute; left: 72px; top: 200px; width: 868px; height: 1260px;
+        display: flex; flex-direction: column; transform-origin: 50% 40%;
+      }
+      .mono {
+        font-family: var(--font-mono); font-weight: 700; font-size: 30px;
+        letter-spacing: 0.08em; text-transform: uppercase;
+      }
+      .disp { font-family: var(--font-display); font-weight: 900; letter-spacing: -0.055em; line-height: 0.88; }
+      .ln { display: block; overflow: hidden; padding: 0.04em 0 0.1em; margin-bottom: -0.1em; }
+      .ln > span { display: inline-block; will-change: transform; }
+      .num { font-variant-numeric: tabular-nums; }
+      .chip {
+        display: inline-flex; align-items: center; gap: 14px;
+        border-radius: 999px; padding: 12px 26px;
+      }
+      .grain {
+        position: absolute; inset: 0; pointer-events: none; z-index: 100;
+        opacity: 0.16; mix-blend-mode: overlay;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1.2 -0.1'/></filter><rect width='300' height='300' filter='url(%23n)'/></svg>");
+      }
+      /* story progress bar */
+      #progress {
+        position: absolute; left: 48px; right: 48px; top: 54px; height: 8px;
+        display: flex; gap: 8px; z-index: 90;
+      }
+      #progress .seg { flex: 1; height: 100%; border-radius: 6px; background: rgba(255,255,255,0.32); overflow: hidden; }
+      #progress .seg i { display: block; height: 100%; width: 100%; background: #fff; transform-origin: 0 50%; transform: scaleX(0); }
+
+      /* ---------- S1 intro ---------- */
+      #s1 .bg { background: linear-gradient(160deg, #ff2d87 0%, #ff4f5a 45%, #ff8a1a 100%); }
+      #s1 .content { color: var(--ink); justify-content: space-between; }
+      #s1 .big { font-size: 212px; }
+      #s1 .hl { background: var(--ink); color: var(--lime); padding: 0 22px 0 14px; border-radius: 18px; }
+      #s1 .sub { font-size: 60px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.02; }
+
+      /* ---------- S2 commits ---------- */
+      #s2 .bg { background: linear-gradient(200deg, #2a3dff 0%, #4b2cff 50%, #8a2bff 100%); }
+      #s2 .content { color: #fff; justify-content: center; gap: 10px; }
+      #s2 .giant { font-size: 320px; letter-spacing: -0.065em; }
+      #s2 .word { font-size: 190px; color: var(--lime); }
+      #s2 .sub { font-size: 60px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.04; margin-top: 60px; }
+
+      /* ---------- S3 top artist ---------- */
+      #s3 .bg { background: radial-gradient(120% 80% at 30% 30%, #2b1252 0%, #120a1f 65%); }
+      #s3 .tease { position: absolute; left: 72px; top: 560px; width: 868px; color: #fff; }
+      #s3 .tease .disp { font-size: 168px; }
+      #s3 .dot { display: inline-block; width: 34px; height: 34px; border-radius: 50%; background: var(--lime); margin-right: 18px; }
+      #s3 .reveal { position: absolute; inset: 0; background: linear-gradient(170deg, #dcff4a 0%, #b6f53a 100%); }
+      #s3 .content { color: var(--ink); gap: 0; }
+            #s3 .toprow { display: flex; align-items: center; gap: 40px; margin-top: 34px; }
+      #s3 .avatar {
+        width: 380px; height: 380px; border-radius: 48px; position: relative; flex: none;
+        background: #fff; overflow: hidden; border: 8px solid var(--ink);
+        box-shadow: 16px 16px 0 0 var(--ink);
+      }
+      #s3 .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; transform: scale(1.12); transform-origin: 50% 70%; }
+      #s3 .side { display: flex; flex-direction: column; }
+      #s3 .pct { font-size: 200px; letter-spacing: -0.07em; }
+      #s3 .pctl { font-size: 30px; margin-top: 14px; }
+      #s3 .pctl2 { font-size: 30px; margin-top: 10px; opacity: 0.75; }
+      #s3 .name { font-size: 160px; margin-top: 56px; letter-spacing: -0.06em; }
+      #s3 .botchip { display: inline-block; background: var(--ink); color: var(--lime); border-radius: 20px; padding: 6px 26px 14px 18px; font-size: 110px; }
+      #s3 .bars { margin-top: 60px; display: flex; flex-direction: column; gap: 22px; }
+      #s3 .barrow { display: flex; align-items: center; gap: 22px; }
+      #s3 .barrow .lbl { width: 190px; font-family: var(--font-mono); font-weight: 700; font-size: 30px; flex: none; }
+      #s3 .barrow .track { flex: 1; height: 72px; position: relative; }
+      #s3 .barrow .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 14px; transform-origin: 0 50%; display: flex; align-items: center; padding-left: 22px; font-family: var(--font-mono); font-weight: 800; font-size: 32px; }
+      #s3 .you { font-size: 76px; margin-top: 64px; letter-spacing: -0.045em; }
+
+      /* ---------- S4 renovate ---------- */
+      #s4 .bg { background: linear-gradient(165deg, #ff5a14 0%, #ff8a10 50%, #ffc21a 100%); }
+      #s4 .content { color: var(--ink); justify-content: center; }
+      #s4 .title { font-size: 136px; margin-top: 34px; }
+      #s4 .giant { font-size: 400px; letter-spacing: -0.075em; margin-top: 10px; display: flex; align-items: flex-start; }
+      #s4 .giant small { font-size: 150px; margin-left: 12px; margin-top: 50px; letter-spacing: 0; }
+      #s4 .player { display: flex; align-items: center; gap: 22px; margin-top: 10px; }
+      #s4 .ptrack { flex: 1; height: 12px; border-radius: 8px; background: rgba(22,3,39,0.22); position: relative; overflow: hidden; }
+      #s4 .ptrack i { position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); border-radius: 8px; }
+      #s4 .joke { font-size: 70px; margin-top: 70px; letter-spacing: -0.045em; }
+
+      /* ---------- S5 genres ---------- */
+      #s5 .bg { background: linear-gradient(175deg, #2a0a7a 0%, #6a12b8 50%, #e0258f 100%); }
+      #s5 .content { color: #fff; justify-content: center; }
+      #s5 .title { font-size: 136px; }
+      #s5 .list { margin-top: 64px; display: flex; flex-direction: column; gap: 40px; }
+      #s5 .row { display: grid; grid-template-columns: 96px 1fr auto; align-items: end; column-gap: 18px; }
+      #s5 .rank { font-size: 104px; color: var(--lime); }
+      #s5 .gname { font-size: 104px; }
+      #s5 .gcount { font-family: var(--font-mono); font-weight: 700; font-size: 34px; padding-bottom: 14px; opacity: 0.9; }
+      #s5 .gbar { grid-column: 2 / 4; height: 14px; border-radius: 8px; background: var(--lime); transform-origin: 0 50%; margin-top: 12px; }
+      #s5 .foot { font-size: 26px; margin-top: 44px; opacity: 0.85; letter-spacing: 0.04em; }
+
+      /* ---------- S6 tinkered ---------- */
+      #s6 .bg { background: linear-gradient(170deg, #067f74 0%, #0a5fd0 55%, #1d2cff 100%); }
+      #s6 .content { color: #fff; justify-content: center; }
+      #s6 .title { font-size: 124px; }
+      #s6 .list { margin-top: 56px; display: flex; flex-direction: column; gap: 20px; }
+      #s6 .row { position: relative; display: grid; grid-template-columns: 82px 1fr auto; align-items: center; column-gap: 14px; height: 112px; padding: 0 26px 0 22px; border-radius: 22px; background: rgba(8, 10, 60, 0.26); }
+      #s6 .row.first { background: #fff; color: #0b1f8a; }
+      #s6 .rank { font-size: 60px; }
+      #s6 .aname { font-size: 62px; letter-spacing: -0.045em; white-space: nowrap; }
+      #s6 .acount { font-family: var(--font-mono); font-weight: 800; font-size: 34px; }
+      #s6 .strike { position: absolute; left: 14px; right: 14px; top: 50%; height: 10px; margin-top: -5px; background: #ff2d55; border-radius: 6px; transform-origin: 0 50%; transform: scaleX(0); }
+      #s6 .stamp { position: absolute; right: 110px; top: 50%; margin-top: -42px; font-family: var(--font-mono); font-weight: 800; font-size: 40px; color: #fff; background: #ff2d55; padding: 10px 22px; border-radius: 12px; transform: rotate(-8deg) scale(0); letter-spacing: 0.08em; }
+      #s6 .joke { font-size: 66px; margin-top: 48px; letter-spacing: -0.045em; line-height: 1.0; }
+
+      /* ---------- S7 graveyard ---------- */
+      #s7 .bg { background: radial-gradient(130% 90% at 80% 10%, #e0122f 0%, #8a0a2a 40%, #1a0610 85%); }
+      #s7 .content { color: #fff; justify-content: center; }
+      #s7 .tried { display: flex; align-items: flex-end; gap: 26px; margin-top: 14px; }
+      #s7 .giant { font-size: 262px; letter-spacing: -0.07em; }
+      #s7 .apps { font-size: 100px; padding-bottom: 32px; }
+      #s7 .split { display: flex; height: 40px; border-radius: 12px; overflow: hidden; margin-top: 26px; }
+      #s7 .split .a { width: 57%; background: var(--lime); transform-origin: 0 50%; }
+      #s7 .split .k { width: 43%; background: #ff4d6d; transform-origin: 0 50%; }
+      #s7 .stats { display: flex; justify-content: space-between; margin-top: 22px; }
+      #s7 .stat .v { font-size: 120px; letter-spacing: -0.06em; }
+      #s7 .stat .l { font-size: 28px; margin-top: 10px; }
+      #s7 .stat.alive .v { color: var(--lime); }
+      #s7 .stat.dead { text-align: right; }
+      #s7 .stat.dead .v { color: #ff7a90; }
+      #s7 .wall { display: flex; flex-wrap: wrap; gap: 14px 14px; margin-top: 50px; }
+      #s7 .tomb { position: relative; font-family: var(--font-mono); font-weight: 700; font-size: 34px; padding: 10px 20px; border-radius: 12px; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.28); white-space: nowrap; }
+      #s7 .tomb .x { position: absolute; left: 10px; right: 10px; top: 50%; height: 5px; margin-top: -2px; background: #ff4d6d; transform-origin: 0 50%; transform: scaleX(0); border-radius: 3px; }
+      #s7 .joke { font-size: 72px; margin-top: 46px; letter-spacing: -0.045em; }
+
+      /* ---------- S8 night owl ---------- */
+      #s8 .bg { background: linear-gradient(180deg, #050826 0%, #14125a 55%, #3a1fa8 100%); }
+      #s8 .content { color: #fff; justify-content: center; }
+      #s8 .giant { font-size: 330px; letter-spacing: -0.07em; color: #ffe14d; margin-top: 10px; }
+      #s8 .sub { font-size: 74px; letter-spacing: -0.045em; }
+      #s8 .sub2 { font-size: 30px; margin-top: 26px; color: #c9c3ff; }
+      #s8 .chips { display: flex; gap: 16px; margin-top: 50px; flex-wrap: wrap; }
+      #s8 .chip { background: #ffe14d; color: #12083a; font-family: var(--font-mono); font-weight: 800; font-size: 32px; }
+      #s8 .chip.ghost { background: rgba(255,255,255,0.12); color: #fff; border: 2px solid rgba(255,255,255,0.35); }
+      #s8 .term { margin-top: 40px; border-radius: 24px; background: #0a0b22; border: 2px solid rgba(255,255,255,0.18); overflow: hidden; }
+      #s8 .term .bar { display: flex; align-items: center; gap: 10px; padding: 16px 22px; background: rgba(255,255,255,0.07); }
+      #s8 .term .bar b { width: 16px; height: 16px; border-radius: 50%; background: #ff5f57; }
+      #s8 .term .bar b:nth-child(2) { background: #febc2e; }
+      #s8 .term .bar b:nth-child(3) { background: #28c840; }
+      #s8 .term .bar span { font-family: var(--font-mono); font-size: 26px; color: #a9a6d6; margin-left: 12px; font-weight: 600; }
+      #s8 .term .body { padding: 26px 30px 32px; font-family: var(--font-mono); font-size: 34px; line-height: 1.4; color: #e9e7ff; font-weight: 500; }
+      #s8 .term .t { color: #ffe14d; font-weight: 800; }
+      #s8 .caret { display: inline-block; width: 16px; height: 34px; background: #ffe14d; vertical-align: -6px; margin-left: 4px; }
+
+      /* ---------- S9 busiest ---------- */
+      #s9 .bg { background: linear-gradient(160deg, #ffe11a 0%, #ffb000 50%, #ff6a00 100%); }
+      #s9 .content { color: var(--ink); justify-content: center; }
+      #s9 .giant { font-size: 320px; letter-spacing: -0.07em; margin-top: 6px; }
+      #s9 .sub { font-size: 72px; letter-spacing: -0.045em; margin-top: 70px; }
+      #s9 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 70px; }
+      #s9 .tile { background: var(--ink); color: #fff; border-radius: 30px; padding: 28px 32px 32px; }
+      #s9 .tile .v { font-size: 170px; letter-spacing: -0.065em; color: var(--yellow); }
+      #s9 .tile .l { font-size: 28px; margin-top: 12px; }
+      #s9 .streak { display: grid; grid-template-columns: repeat(15, 1fr); gap: 8px; margin-top: 34px; }
+      #s9 .streak i { display: block; height: 76px; border-radius: 10px; background: rgba(22,3,39,0.18); position: relative; overflow: hidden; }
+      #s9 .streak i b { position: absolute; inset: 0; background: var(--ink); transform: scaleY(0); transform-origin: 50% 100%; }
+      #s9 .slbl { display: flex; justify-content: space-between; margin-top: 14px; font-size: 24px; }
+
+      /* ---------- S10 personality ---------- */
+      #s10 .bg { background: linear-gradient(165deg, #3a10b8 0%, #7a1cff 50%, #d02bd6 100%); }
+      #s10 .content { color: #fff; justify-content: center; }
+      #s10 .eyes { display: flex; gap: 30px; margin-top: 10px; }
+      #s10 .eye { width: 270px; height: 270px; border-radius: 50%; background: var(--lime); position: relative; overflow: hidden; }
+      #s10 .eye .pupil { position: absolute; width: 120px; height: 120px; border-radius: 50%; background: #160327; left: 75px; top: 75px; }
+      #s10 .eye .pupil::after { content: ""; position: absolute; width: 30px; height: 30px; border-radius: 50%; background: #fff; left: 22px; top: 20px; }
+      #s10 .eye .lid { position: absolute; left: 0; right: 0; top: 0; height: 100%; background: #5a16e0; transform-origin: 50% 0; }
+      #s10 .beak { width: 0; height: 0; border-left: 34px solid transparent; border-right: 34px solid transparent; border-top: 56px solid var(--orange); margin: -22px 0 0 266px; }
+      #s10 .lbl { margin-top: 36px; color: var(--lime); }
+      #s10 .big { font-size: 186px; margin-top: 16px; letter-spacing: -0.065em; }
+      #s10 .big .sre { color: var(--lime); }
+      #s10 .sub { font-size: 62px; letter-spacing: -0.035em; margin-top: 30px; font-weight: 800; line-height: 1.08; }
+
+      /* ---------- S11 summary ---------- */
+      #s11 .bg { background: #120624; }
+      #s11 .content { color: var(--ink); top: 170px; height: 1290px; }
+      #s11 .card {
+        border-radius: 44px; padding: 44px 46px 46px; position: relative; overflow: hidden;
+        background: linear-gradient(155deg, #ff2d87 0%, #ff5a4f 50%, #ff8a1a 100%);
+      }
+      #s11 .head { display: flex; gap: 34px; align-items: center; }
+      #s11 .art { width: 230px; height: 230px; border-radius: 30px; background: #fff; position: relative; overflow: hidden; flex: none; border: 6px solid var(--ink); box-shadow: 10px 10px 0 0 var(--ink); }
+      #s11 .art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; transform: scale(1.12); transform-origin: 50% 70%; }
+      #s11 .htitle { font-size: 104px; letter-spacing: -0.06em; }
+      #s11 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 34px 30px; margin-top: 44px; }
+      #s11 .cell .k { font-family: var(--font-mono); font-weight: 800; font-size: 25px; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.82; }
+      #s11 .cell .v { font-family: var(--font-display); font-weight: 900; letter-spacing: -0.05em; font-size: 84px; line-height: 0.95; margin-top: 8px; }
+      #s11 .cell.wide { grid-column: 1 / 3; }
+      #s11 .cell.wide .v { font-size: 92px; }
+      #s11 .bye { color: #fff; font-size: 116px; margin-top: 40px; letter-spacing: -0.06em; }
+      #s11 .bye span.y { color: var(--lime); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="72.443" data-width="1080" data-height="1920" data-fps="30">
+
+      <!-- ===================== S1 INTRO 0–3 ===================== -->
+      <section id="s1" class="scene clip" data-start="0" data-duration="3.735" data-track-index="1" style="z-index:1">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div class="shape s1-sun" style="left:620px; top:-250px; width:640px; height:640px; border-radius:50%; background:var(--lime);"></div>
+        <div class="shape s1-blob" style="left:-260px; top:1540px; width:760px; height:700px; border-radius:46% 54% 60% 40% / 44% 42% 58% 56%; background:#5b19e6;"></div>
+        <div class="shape s1-ring" style="left:700px; top:1430px; width:420px; height:420px; border-radius:50%; border:44px solid var(--ink);"></div>
+        <div class="shape s1-stripes" style="left:820px; top:640px; width:420px; height:150px; border-radius:75px; background:repeating-linear-gradient(90deg, var(--ink) 0 22px, transparent 22px 44px); transform:rotate(-24deg);"></div>
+        <div class="shape s1-dot" style="left:96px; top:-60px; width:130px; height:130px; border-radius:50%; background:var(--ink);"></div>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="mono" style="margin-top:10px;"><span class="ln"><span>Mircea's homelab &middot; Jan&ndash;Dec</span></span></div>
+          <div class="disp big">
+            <span class="ln"><span>Your</span></span>
+            <span class="ln"><span class="hl">2026</span></span>
+            <span class="ln"><span>Homelab</span></span>
+            <span class="ln"><span>Wrapped</span></span>
+          </div>
+          <div class="sub">
+            <span class="ln"><span>Six repos. One year.</span></span>
+            <span class="ln"><span>Let's see the damage.</span></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== S2 COMMITS 3–6 ===================== -->
+      <section id="s2" class="scene clip" data-start="3.285" data-duration="5.869" data-track-index="2" style="z-index:2">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div data-layout-allow-occlusion class="shape s2-c1" style="left:-200px; top:-160px; width:560px; height:560px; border-radius:50%; background:#ff2d87;"></div>
+        <div class="shape s2-c2" style="left:760px; top:1500px; width:520px; height:520px; border-radius:50%; background:var(--lime);"></div>
+        <div class="shape s2-sq" style="left:860px; top:260px; width:200px; height:200px; border-radius:30px; border:30px solid #ffd60a;"></div>
+        <svg class="shape s2-squig" style="left:-40px; top:1560px;" width="760" height="160" viewBox="0 0 760 160"><path d="M20 80 Q 80 10 140 80 T 260 80 T 380 80 T 500 80 T 620 80 T 740 80" fill="none" stroke="#ff2d87" stroke-width="34" stroke-linecap="round"/></svg>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="mono"><span class="ln"><span>This year you made</span></span></div>
+          <div class="disp giant num"><span class="ln"><span id="c-commits">0</span></span></div>
+          <div class="disp word"><span class="ln"><span>commits</span></span></div>
+          <div class="sub">
+            <span class="ln"><span>across six repos. Well,</span></span>
+            <span class="ln"><span>&ldquo;you&rdquo; is doing a lot</span></span>
+            <span class="ln"><span>of work in that sentence.</span></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== S3 TOP ARTIST 6–11 ===================== -->
+      <section id="s3" class="scene clip" data-start="8.704" data-duration="9.505" data-track-index="3" style="z-index:3">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div data-layout-allow-occlusion class="shape s3-orb" style="left:540px; top:200px; width:700px; height:700px; border-radius:50%; background:radial-gradient(circle, rgba(255,45,135,0.75), rgba(255,45,135,0) 70%);"></div>
+        <div data-layout-allow-occlusion class="shape s3-orb2" style="left:-300px; top:1100px; width:800px; height:800px; border-radius:50%; background:radial-gradient(circle, rgba(106,27,255,0.8), rgba(106,27,255,0) 70%);"></div>
+        <div class="tease" data-layout-allow-occlusion>
+          <div class="disp">
+            <span class="ln"><span>Your top</span></span>
+            <span class="ln"><span>artist</span></span>
+            <span class="ln"><span>was</span></span>
+          </div>
+          <div style="margin-top:40px;"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i></div>
+        </div>
+        <div class="reveal" data-layout-allow-occlusion>
+          <div class="shape s3-r1" style="left:700px; top:1480px; width:560px; height:560px; border-radius:50%; background:#ff2d87;"></div>
+          <div class="shape s3-r2" style="left:-120px; top:1620px; width:520px; height:130px; border-radius:65px; background:repeating-linear-gradient(90deg, var(--ink) 0 20px, transparent 20px 40px); transform:rotate(12deg);"></div>
+          <div class="shape s3-r3" style="left:900px; top:-110px; width:300px; height:300px; border-radius:50%; border:36px solid var(--ink);"></div>
+          <div class="content" data-layout-allow-safe-zone>
+            <div class="mono"><span class="ln"><span>Your top artist &middot; #1</span></span></div>
+            <div class="toprow">
+              <div class="avatar"><img src="assets/img/mr-borboto.png" alt="mr-borboto[bot] avatar" width="460" height="460" /></div>
+              <div class="side">
+                <div class="disp pct num"><span class="ln"><span id="c-pct">0%</span></span></div>
+                <div class="mono pctl"><span class="ln"><span>of all commits</span></span></div>
+                <div class="mono pctl2"><span class="ln"><span id="c-bot">0</span><span>&nbsp;of 5,174</span></span></div>
+              </div>
+            </div>
+            <div class="disp name">
+              <span class="ln"><span>mr-borboto</span></span>
+              <span class="ln"><span class="botchip">[bot]</span></span>
+            </div>
+            <div class="bars" data-layout-allow-occlusion>
+              <div class="barrow"><div class="lbl" data-layout-allow-occlusion>the bot</div><div class="track"><div class="fill fb" style="width:100%; background:var(--ink); color:var(--lime);">3,454</div></div></div>
+              <div class="barrow"><div class="lbl" data-layout-allow-occlusion>you</div><div class="track"><div class="fill fy" style="width:49.8%; background:#ff2d87; color:var(--ink);">1,720</div></div></div>
+            </div>
+            <div class="disp you">
+              <span class="ln"><span>You came 2nd. Out of 2.</span></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== S4 RENOVATE 11–14.5 ===================== -->
+      <section id="s4" class="scene clip" data-start="17.759" data-duration="5.885" data-track-index="4" style="z-index:4">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div class="shape s4-disc" style="left:520px; top:1330px; width:760px; height:760px; border-radius:50%; background:repeating-radial-gradient(circle, #1a0a24 0 5px, #2a1438 5px 10px);">
+          <div style="position:absolute; left:250px; top:250px; width:260px; height:260px; border-radius:50%; background:linear-gradient(150deg,#ff2d87,#6a1bff);"></div>
+          <div style="position:absolute; left:250px; top:250px; width:260px; height:130px; border-radius:130px 130px 0 0; background:var(--lime);"></div>
+          <div style="position:absolute; left:360px; top:360px; width:40px; height:40px; border-radius:50%; background:#ffb000;"></div>
+        </div>
+        <div class="shape s4-c" style="left:-140px; top:-120px; width:380px; height:380px; border-radius:50%; background:#ff2d87;"></div>
+        <div class="shape s4-tri" style="left:860px; top:420px; width:0; height:0; border-left:110px solid transparent; border-right:110px solid transparent; border-bottom:190px solid var(--ink);"></div>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="mono"><span class="ln"><span>The bot's most played song</span></span></div>
+          <div class="disp title">
+            <span class="ln"><span>Renovate</span></span>
+            <span class="ln"><span>updated</span></span>
+            <span class="ln"><span>itself</span></span>
+          </div>
+          <div class="disp giant num"><span class="ln"><span id="c-566">0</span></span><span class="ln"><span><small>&times;</small></span></span></div>
+          <div class="player mono" style="font-size:26px;">
+            <svg width="38" height="38" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 4v6h-6l2.3-2.3A6 6 0 1 0 18 12h2a8 8 0 0 1-16 0z" fill="#160327"/></svg>
+            <span>On repeat</span>
+            <div class="ptrack"><i></i></div>
+          </div>
+          <div class="disp joke"><span class="ln"><span>Self-care, technically.</span></span></div>
+        </div>
+      </section>
+
+      <!-- ===================== S5 GENRES 14.5–18.5 ===================== -->
+      <section id="s5" class="scene clip" data-start="23.194" data-duration="5.878" data-track-index="5" style="z-index:5">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div class="shape s5-c" style="left:700px; top:-200px; width:560px; height:560px; border-radius:50%; background:#ff7a1a;"></div>
+        <div class="shape s5-b" style="left:-280px; top:1480px; width:720px; height:640px; border-radius:58% 42% 38% 62% / 50% 60% 40% 50%; background:var(--lime);"></div>
+        <div class="shape s5-ring" style="left:780px; top:1500px; width:360px; height:360px; border-radius:50%; border:40px solid #fff;"></div>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="mono"><span class="ln"><span>By your own commits</span></span></div>
+          <div class="disp title" style="margin-top:20px;">
+            <span class="ln"><span>Your top</span></span>
+            <span class="ln"><span>genres</span></span>
+          </div>
+          <div class="list">
+            <div class="row"><div class="disp rank"><span class="ln"><span>1</span></span></div><div class="disp gname"><span class="ln"><span>AI</span></span></div><div class="gcount"><span class="ln"><span>365</span></span></div><div class="gbar" style="width:100%"></div></div>
+            <div class="row"><div class="disp rank"><span class="ln"><span>2</span></span></div><div class="disp gname"><span class="ln"><span>Downloads</span></span></div><div class="gcount"><span class="ln"><span>305</span></span></div><div class="gbar" style="width:83.6%"></div></div>
+            <div class="row"><div class="disp rank"><span class="ln"><span>3</span></span></div><div class="disp gname"><span class="ln"><span>Media</span></span></div><div class="gcount"><span class="ln"><span>253</span></span></div><div class="gbar" style="width:69.3%"></div></div>
+            <div class="row"><div class="disp rank"><span class="ln"><span>4</span></span></div><div class="disp gname"><span class="ln"><span>Monitoring</span></span></div><div class="gcount"><span class="ln"><span>200</span></span></div><div class="gbar" style="width:54.8%"></div></div>
+            <div class="row"><div class="disp rank"><span class="ln"><span>5</span></span></div><div class="disp gname"><span class="ln"><span>YouTube</span></span></div><div class="gcount"><span class="ln"><span>132</span></span></div><div class="gbar" style="width:36.2%"></div></div>
+          </div>
+          <div class="mono foot"><span class="ln"><span>* YouTube = the creator-tools namespace</span></span></div>
+        </div>
+      </section>
+
+      <!-- ===================== S6 TINKERED 18.5–23.5 ===================== -->
+      <section id="s6" class="scene clip" data-start="28.622" data-duration="9.489" data-track-index="6" style="z-index:6">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div class="shape s6-c" style="left:800px; top:-260px; width:520px; height:520px; border-radius:50%; background:var(--lime);"></div>
+        <div class="shape s6-sq" style="left:820px; top:1460px; width:380px; height:380px; border-radius:60px; background:#ff2d87; transform:rotate(18deg);"></div>
+        <div class="shape s6-st" style="left:-100px; top:1620px; width:640px; height:120px; border-radius:60px; background:repeating-linear-gradient(90deg, #fff 0 22px, transparent 22px 44px);"></div>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="disp title">
+            <span class="ln"><span>Your most</span></span>
+            <span class="ln"><span>tinkered apps</span></span>
+          </div>
+          <div class="list">
+            <div class="row first"><div class="disp rank">1</div><div class="disp aname">LiteLLM</div><div class="acount">93</div></div>
+            <div class="row"><div class="disp rank">2</div><div class="disp aname">Firefly III</div><div class="acount">72</div></div>
+            <div class="row"><div class="disp rank">3</div><div class="disp aname">Homer</div><div class="acount">57</div></div>
+            <div class="row"><div class="disp rank">4</div><div class="disp aname" style="font-size:54px">kube-prometheus-stack</div><div class="acount">46</div></div>
+            <div class="row lc" data-layout-allow-occlusion><div class="disp rank">5</div><div class="disp aname">LibreChat</div><div class="acount">46</div><div class="strike" data-layout-allow-occlusion></div><div class="stamp">DELETED</div></div>
+            <div class="row"><div class="disp rank">6</div><div class="disp aname">Immich</div><div class="acount">44</div></div>
+          </div>
+          <div class="disp joke">
+            <span class="ln"><span>LibreChat made #5.</span></span>
+            <span class="ln"><span>Then you deleted it.</span></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== S7 GRAVEYARD 23.5–28.5 ===================== -->
+      <section id="s7" class="scene clip" data-start="37.661" data-duration="9.486" data-track-index="7" style="z-index:7">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div class="shape s7-c" style="left:760px; top:1500px; width:520px; height:520px; border-radius:50%; border:48px solid #ff4d6d;"></div>
+        <div class="shape s7-b" style="left:-240px; top:1580px; width:600px; height:600px; border-radius:50%; background:#3a0a1c;"></div>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="mono"><span class="ln"><span>This year you tried</span></span></div>
+          <div class="tried">
+            <div class="disp giant num"><span class="ln"><span id="c-158">~0</span></span></div>
+            <div class="disp apps"><span class="ln"><span>apps</span></span></div>
+          </div>
+          <div class="split"><div class="a"></div><div class="k"></div></div>
+          <div class="stats">
+            <div class="stat alive"><div class="disp v num"><span class="ln"><span>~90</span></span></div><div class="mono l"><span class="ln"><span>still running</span></span></div></div>
+            <div class="stat dead"><div class="disp v num"><span class="ln"><span>~68</span></span></div><div class="mono l"><span class="ln"><span>killed</span></span></div></div>
+          </div>
+          <div class="wall" id="wall"></div>
+          <div class="disp joke"><span class="ln"><span>Rest in /dev/null.</span></span></div>
+        </div>
+      </section>
+
+      <!-- ===================== S8 NIGHT OWL 28.5–33 ===================== -->
+      <section id="s8" class="scene clip" data-start="46.697" data-duration="7.682" data-track-index="8" style="z-index:8">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div id="stars"></div>
+        <div class="shape s8-glow" style="left:690px; top:20px; width:460px; height:460px; border-radius:50%; background:radial-gradient(circle, rgba(255,225,77,0.35), rgba(255,225,77,0) 65%);"></div>
+        <div class="shape s8-moon" style="left:680px; top:50px; width:300px; height:300px; border-radius:50%; background:transparent; box-shadow:64px 44px 0 0 #ffe14d;"></div>
+        <div class="shape s8-hill" style="left:-200px; top:1560px; width:1480px; height:800px; border-radius:50%; background:#0a0628;"></div>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="mono" style="color:#ffe14d;"><span class="ln"><span>Night owl mode</span></span></div>
+          <div class="disp giant num"><span class="ln"><span id="c-23">0%</span></span></div>
+          <div class="disp sub">
+            <span class="ln"><span>of your commits landed</span></span>
+            <span class="ln"><span>after midnight.</span></span>
+          </div>
+          <div class="mono sub2"><span class="ln"><span>403 commits between 00:00 and 05:00</span></span></div>
+          <div class="chips">
+            <div class="chip">PEAK: MONDAY, 11 PM</div>
+            <div class="chip ghost">LATEST: 03:59</div>
+          </div>
+          <div class="term">
+            <div class="bar"><b></b><b></b><b></b><span>git log -1 &middot; 2 Sep, 03:59</span></div>
+            <div class="body"><span class="t">$</span> <span id="typed"></span><span class="caret"></span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== S9 BUSIEST 33–37 ===================== -->
+      <section id="s9" class="scene clip" data-start="53.929" data-duration="5.869" data-track-index="9" style="z-index:9">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div class="shape s9-c" style="left:640px; top:-260px; width:620px; height:620px; border-radius:50%; background:#ff2d87;"></div>
+        <div class="shape s9-blob" style="left:-260px; top:1500px; width:760px; height:620px; border-radius:40% 60% 55% 45% / 55% 45% 55% 45%; background:#6a1bff;"></div>
+        <div class="shape s9-st" style="left:640px; top:1580px; width:560px; height:140px; border-radius:70px; background:repeating-linear-gradient(90deg, var(--ink) 0 22px, transparent 22px 44px); transform:rotate(-14deg);"></div>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="mono"><span class="ln"><span>Your busiest month</span></span></div>
+          <div class="disp giant"><span class="ln"><span>April</span></span></div>
+          <div class="disp sub">
+            <span class="ln"><span>213 commits.</span></span>
+            <span class="ln"><span>Spring cleaning, allegedly.</span></span>
+          </div>
+          <div class="tiles">
+            <div class="tile"><div class="disp v num" id="c-224">0</div><div class="mono l">active days</div></div>
+            <div class="tile"><div class="disp v num" id="c-15">0</div><div class="mono l">day streak</div></div>
+          </div>
+          <div class="streak" id="streak"></div>
+          <div class="mono slbl"><span>Day 1</span><span>15 in a row</span></div>
+        </div>
+      </section>
+
+      <!-- ===================== S10 PERSONALITY 37–40 ===================== -->
+      <section id="s10" class="scene clip" data-start="59.348" data-duration="5.868" data-track-index="10" style="z-index:10">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div class="shape s10-c" style="left:-220px; top:1460px; width:620px; height:620px; border-radius:50%; background:#ff7a1a;"></div>
+        <div class="shape s10-r" style="left:800px; top:1300px; width:420px; height:420px; border-radius:50%; border:44px solid var(--lime);"></div>
+        <div class="shape s10-st" style="left:780px; top:240px; width:460px; height:130px; border-radius:65px; background:repeating-linear-gradient(90deg, #fff 0 20px, transparent 20px 40px); transform:rotate(30deg);"></div>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="eyes">
+            <div class="eye"><div class="pupil"></div><div class="lid"></div></div>
+            <div class="eye"><div class="pupil"></div><div class="lid"></div></div>
+          </div>
+          <div class="beak"></div>
+          <div class="mono lbl"><span class="ln"><span>Your homelab personality</span></span></div>
+          <div class="disp big">
+            <span class="ln"><span>The Night</span></span>
+            <span class="ln"><span>Owl <span class="sre">SRE</span></span></span>
+          </div>
+          <div class="sub">
+            <span class="ln"><span>Peaks Monday, 11 PM.</span></span>
+            <span class="ln"><span>Lets the bot do the rest.</span></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================== S11 SUMMARY 40–45 ===================== -->
+      <section id="s11" class="scene clip" data-start="64.766" data-duration="7.677" data-track-index="11" style="z-index:11">
+        <div class="bg" data-layout-allow-occlusion></div>
+        <div class="shape s11-c1" style="left:760px; top:1500px; width:560px; height:560px; border-radius:50%; background:#6a1bff;"></div>
+        <div class="shape s11-c2" style="left:-200px; top:1640px; width:520px; height:520px; border-radius:50%; background:var(--lime);"></div>
+        <div class="content" data-layout-allow-safe-zone>
+          <div class="card">
+            <div class="head">
+              <div class="art"><img src="assets/img/mr-borboto.png" alt="mr-borboto[bot] avatar" width="460" height="460" /></div>
+              <div class="disp htitle">
+                <span class="ln"><span>Homelab</span></span>
+                <span class="ln"><span>Wrapped</span></span>
+                <span class="ln"><span>2026</span></span>
+              </div>
+            </div>
+            <div class="grid">
+              <div class="cell wide"><div class="k">Top artist</div><div class="v">mr-borboto[bot]</div></div>
+              <div class="cell"><div class="k">Top genre</div><div class="v">AI</div></div>
+              <div class="cell"><div class="k">Commits</div><div class="v num">5,174</div></div>
+              <div class="cell"><div class="k">Apps killed</div><div class="v num">~68</div></div>
+              <div class="cell"><div class="k">After midnight</div><div class="v num">23%</div></div>
+              <div class="cell wide"><div class="k">Personality</div><div class="v">The Night Owl SRE</div></div>
+            </div>
+          </div>
+          <div class="disp bye"><span class="ln"><span>See you in <span class="y">2027</span></span></span></div>
+        </div>
+      </section>
+
+      <!-- music bed: track from 0 s, trimmed to the film, 1.5 s fade-out -->
+      <audio id="music" class="clip" src="audio/late-night-code.wav" data-start="0" data-duration="72.443" data-media-start="0" data-volume="0.8" data-fade-out="1.5" data-track-index="30"></audio>
+
+      <!-- progress segments + grain (whole film) -->
+      <div id="progress" class="clip" data-start="0" data-duration="72.443" data-track-index="20"></div>
+      <div id="grain" class="grain clip" data-start="0" data-duration="72.443" data-track-index="21"></div>
+    </div>
+
+    <script>
+      // ---------- deterministic DOM builders ----------
+      // every cut sits on a downbeat of late-night-code.wav (6/8, ~1.806 s bars); 43.533 = B-section lift
+      const CUTS = [0, 3.735, 9.154, 18.209, 23.644, 29.072, 38.111, 47.147, 54.379, 59.798, 65.216, 72.443];
+      const LIFT = 43.533, BEAT = 0.3011;
+      // original (fast) cut grid the per-scene choreography below is authored against
+      const OLD = [0, 3, 6, 11, 14.5, 18.5, 23.5, 28.5, 33, 37, 40, 45];
+      const prog = document.getElementById("progress");
+      for (let i = 0; i < CUTS.length - 1; i++) {
+        const s = document.createElement("div"); s.className = "seg";
+        s.appendChild(document.createElement("i")); prog.appendChild(s);
+      }
+      const KILLED = ["Open WebUI", "LibreChat", "Ollama", "AFFiNE", "Outline", "Penpot", "Tailscale", "Tdarr", "Temporal", "Argo Workflows", "Manyfold", "MinIO", "ingress-nginx", "Umami", "Whisper", "ComfyUI"];
+      const wall = document.getElementById("wall");
+      KILLED.forEach((n) => {
+        const d = document.createElement("div"); d.className = "tomb";
+        d.textContent = n; const x = document.createElement("i"); x.className = "x"; d.appendChild(x);
+        wall.appendChild(d);
+      });
+      const streak = document.getElementById("streak");
+      for (let i = 0; i < 15; i++) { const c = document.createElement("i"); c.appendChild(document.createElement("b")); streak.appendChild(c); }
+      // fixed star field (hand-placed, deterministic)
+      const STARS = [[90,120,6],[210,330,4],[380,90,5],[520,260,3],[610,150,6],[160,520,3],[300,700,4],[980,620,5],[880,760,3],[60,900,4],[1010,980,6],[940,1180,3],[40,1300,5],[470,40,4],[760,560,3],[1040,420,4],[250,1500,3],[600,1480,5],[870,1420,4],[140,1700,3]];
+      const stars = document.getElementById("stars");
+      STARS.forEach(([x, y, r], i) => {
+        const s = document.createElement("div"); s.className = "shape star";
+        s.style.cssText = `left:${x}px;top:${y}px;width:${r * 2}px;height:${r * 2}px;border-radius:50%;background:#fff;opacity:${0.5 + (i % 3) * 0.2}`;
+        stars.appendChild(s);
+      });
+      const COMMIT_MSG = "wire apps/garage & apps/lldap to truenas outputs, push credentials to 1Password";
+
+      // ---------- timeline ----------
+      const tl = gsap.timeline({ paused: true });
+      const T = 0.45; // transition length; wipe completes exactly on the cut
+      const fmt = (n) => Math.round(n).toLocaleString("en-US");
+
+      // Scene time-mapping: each card is authored on the OLD grid; positions after the card's cut are
+      // stretched by k (looser staggers, later beats), durations stay snappy, and ambient motion fills to the next cut.
+      let S = null;
+      function scene(i, k) { S = { o: OLD[i], n: CUTS[i], e: CUTS[i + 1], k }; }
+      const A = (t) => { const d = t - S.o; return S.n + (d < 0 ? d : d * S.k); };
+      const sv = (v) => { const o = Object.assign({}, v); if (typeof o.stagger === "number") o.stagger *= S.k; return o; };
+      const F = (tg, a, b, t) => tl.fromTo(tg, a, sv(b), A(t));
+      const To = (tg, b, t) => tl.to(tg, sv(b), A(t));
+      const fill = (t) => S.e - A(t); // seconds from mapped t to the next cut
+
+      function rise(targets, at, stagger = 0.07, dur = 0.62) {
+        F(targets, { yPercent: 118, rotation: 4 }, { yPercent: 0, rotation: 0, duration: dur, ease: "power4.out", stagger }, at);
+      }
+      function pop(targets, at, stagger = 0.06, dur = 0.6) {
+        F(targets, { scale: 0 }, { scale: 1, duration: dur, ease: "back.out(1.9)", stagger }, at);
+      }
+      function count(id, to, at, dur, pre = "", post = "") {
+        const el = document.getElementById(id); const o = { v: 0 };
+        tl.fromTo(o, { v: 0 }, { v: to, duration: dur, ease: "power3.out", onUpdate: () => { el.textContent = pre + fmt(o.v) + post; } }, A(at));
+      }
+      function drift(sel, at, dur, vars) {
+        tl.to(sel, Object.assign({ duration: fill(at), ease: "sine.inOut" }, vars), A(at));
+      }
+      function wipe(scene, at, from, to) {
+        tl.fromTo(scene, { clipPath: from }, { clipPath: to, duration: T, ease: "power3.in" }, S.n - T);
+      }
+      function push(scene, at) {
+        tl.to(`${scene} > .content`, { scale: 0.92, yPercent: -3, duration: T, ease: "power2.in" }, S.e - T);
+      }
+
+      // progress segments
+      document.querySelectorAll("#progress .seg i").forEach((el, i) => {
+        tl.fromTo(el, { scaleX: 0 }, { scaleX: 1, duration: CUTS[i + 1] - CUTS[i], ease: "none" }, CUTS[i]);
+      });
+
+      // ===== S1 intro (0–3)
+      scene(0, 1.3);
+      pop("#s1 .s1-sun", 0.0, 0, 0.8);
+      pop("#s1 .s1-blob", 0.1, 0, 0.8);
+      pop("#s1 .s1-ring", 0.25, 0, 0.7);
+      pop("#s1 .s1-dot", 0.3, 0, 0.6);
+      F("#s1 .s1-stripes", { x: 500 }, { x: 0, duration: 0.8, ease: "power4.out" }, 0.3);
+      rise("#s1 .mono .ln > span", 0.0);
+      rise("#s1 .big .ln > span", 0.05, 0.09, 0.7);
+      rise("#s1 .sub .ln > span", 0.85, 0.1);
+      drift("#s1 .s1-sun", 0.8, 2.2, { x: -60, y: 40 });
+      drift("#s1 .s1-blob", 0.9, 2.1, { x: 80, y: -50, rotation: 25 });
+      drift("#s1 .s1-ring", 0.95, 2.05, { x: -40, y: -30 });
+      drift("#s1 .s1-stripes", 1.1, 1.9, { x: -70 });
+      push("#s1", 3);
+
+      // ===== S2 commits (3–6)
+      scene(1, 1.3);
+      wipe("#s2", 3, "circle(0px at 540px 1000px)", "circle(1250px at 540px 1000px)");
+      pop("#s2 .s2-c1", 2.75, 0, 0.7);
+      pop("#s2 .s2-c2", 2.85, 0, 0.7);
+      F("#s2 .s2-sq", { scale: 0, rotation: -90 }, { scale: 1, rotation: 0, duration: 0.7, ease: "back.out(2)" }, 2.95);
+      F("#s2 .s2-squig", { x: -700 }, { x: 0, duration: 0.8, ease: "power4.out" }, 3.0);
+      rise("#s2 .mono .ln > span", 2.95);
+      rise("#s2 .giant .ln > span", 3.0, 0, 0.6);
+      count("c-commits", 5174, 3.0, 1.3);
+      F("#s2 .giant", { scale: 1 }, { scale: 1.06, duration: 0.12, yoyo: true, repeat: 1, ease: "power2.out" }, 4.3);
+      rise("#s2 .word .ln > span", 3.2);
+      rise("#s2 .sub .ln > span", 4.0, 0.09);
+      drift("#s2 .s2-c1", 3.3, 2.7, { x: 70, y: 50 });
+      drift("#s2 .s2-c2", 3.3, 2.7, { x: -60, y: -40 });
+      drift("#s2 .s2-sq", 3.6, 2.4, { rotation: 140 });
+      drift("#s2 .s2-squig", 3.8, 2.2, { x: 120 });
+      push("#s2", 6);
+
+      // ===== S3 top artist (6–11): tease 6–7.6, reveal 7.6–11
+      scene(2, 1.4);
+      wipe("#s3", 6, "inset(100% 0% 0% 0%)", "inset(0% 0% 0% 0%)");
+      F("#s3 .s3-orb", { scale: 0.6, opacity: 0 }, { scale: 1.1, opacity: 1, duration: 1.6, ease: "sine.out" }, 5.9);
+      F("#s3 .s3-orb2", { scale: 0.6, opacity: 0 }, { scale: 1.1, opacity: 1, duration: 1.6, ease: "sine.out" }, 6.0);
+      rise("#s3 .tease .ln > span", 5.95, 0.12, 0.7);
+      F("#s3 .dot", { scale: 0 }, { scale: 1, duration: 0.25, ease: "back.out(3)", stagger: 0.2 }, 6.75);
+      To("#s3 .dot", { y: -24, duration: 0.18, yoyo: true, repeat: 1, ease: "power2.out", stagger: 0.12 }, 7.2);
+      // reveal: lime burst lands on 7.6
+      F("#s3 .reveal", { clipPath: "circle(0px at 540px 1100px)" }, { clipPath: "circle(1300px at 540px 1100px)", duration: 0.4, ease: "power3.in" }, 7.2);
+      pop("#s3 .s3-r1", 7.5, 0, 0.7);
+      F("#s3 .s3-r2", { x: -600 }, { x: 0, duration: 0.7, ease: "power4.out" }, 7.55);
+      pop("#s3 .s3-r3", 7.6, 0, 0.6);
+      rise("#s3 .reveal .mono .ln > span", 7.55);
+      F("#s3 .avatar", { scale: 0, rotation: -10 }, { scale: 1, rotation: 0, duration: 0.75, ease: "back.out(1.6)" }, 7.6);
+      rise("#s3 .side .mono .ln > span", 8.0, 0.1);
+      To("#s3 .avatar", { rotation: -3, duration: 0.5, yoyo: true, repeat: 1, ease: "sine.inOut" }, 9.6);
+      rise("#s3 .pct .ln > span", 7.7);
+      count("c-pct", 67, 7.7, 1.0, "", "%");
+      rise("#s3 .name .ln > span", 7.85, 0.12, 0.65);
+      count("c-bot", 3454, 8.35, 0.9);
+      F("#s3 .fill", { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "power4.out", stagger: 0.25 }, 8.9);
+      rise("#s3 .you .ln > span", 9.55);
+      drift("#s3 .s3-r1", 8.2, 2.8, { x: -60, y: -60 });
+      drift("#s3 .s3-r3", 8.2, 2.8, { x: -30, y: 40, scale: 1.1 });
+      drift("#s3 .s3-r2", 8.3, 2.7, { x: 90 });
+      push("#s3 .reveal", 11);
+
+      // ===== S4 renovate (11–14.5)
+      scene(3, 1.4);
+      wipe("#s4", 11, "inset(0% 0% 0% 100%)", "inset(0% 0% 0% 0%)");
+      F("#s4 .s4-disc", { x: 500, rotation: -120 }, { x: 0, rotation: 0, duration: 0.9, ease: "power4.out" }, 10.8);
+      To("#s4 .s4-disc", { rotation: 900, duration: fill(11.7), ease: "none" }, 11.7);
+      pop("#s4 .s4-c", 10.85, 0, 0.7);
+      F("#s4 .s4-tri", { scale: 0, rotation: 90 }, { scale: 1, rotation: 0, duration: 0.7, ease: "back.out(2)" }, 11.0);
+      rise("#s4 .mono .ln > span", 10.95);
+      rise("#s4 .title .ln > span", 11.0, 0.08);
+      rise("#s4 .giant .ln > span", 11.45, 0.08, 0.6);
+      count("c-566", 566, 11.45, 1.1);
+      F("#s4 .player", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 11.9);
+      F("#s4 .ptrack i", { scaleX: 0 }, { scaleX: 1, duration: fill(12.0), ease: "none" }, 12.0);
+      rise("#s4 .joke .ln > span", 12.7);
+      drift("#s4 .s4-c", 11.6, 2.9, { x: 60, y: 50 });
+      drift("#s4 .s4-tri", 11.7, 2.8, { rotation: -60, y: 40 });
+      push("#s4", 14.5);
+
+      // ===== S5 genres (14.5–18.5)
+      scene(4, 1.4);
+      wipe("#s5", 14.5, "circle(0px at 940px 160px)", "circle(2300px at 940px 160px)");
+      pop("#s5 .s5-c", 14.3, 0, 0.7);
+      pop("#s5 .s5-b", 14.4, 0, 0.8);
+      pop("#s5 .s5-ring", 14.5, 0, 0.7);
+      rise("#s5 .mono:not(.foot) .ln > span", 14.4);
+      rise("#s5 .title .ln > span", 14.45, 0.08);
+      document.querySelectorAll("#s5 .row").forEach((row, i) => {
+        const at = 14.9 + i * 0.16;
+        rise(row.querySelectorAll(".ln > span"), at, 0.04);
+        F(row.querySelector(".gbar"), { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "power4.out" }, at + 0.1);
+      });
+      rise("#s5 .foot .ln > span", 16.0);
+      drift("#s5 .s5-c", 15.1, 3.4, { x: -60, y: 70 });
+      drift("#s5 .s5-b", 15.2, 3.3, { x: 70, rotation: 30 });
+      drift("#s5 .s5-ring", 15.2, 3.3, { x: -50, y: -40 });
+      push("#s5", 18.5);
+
+      // ===== S6 tinkered (18.5–23.5)
+      scene(5, 1.6);
+      wipe("#s6", 18.5, "polygon(0% 0%, 0% 0%, 0% 0%, 0% 0%)", "polygon(0% 0%, 220% 0%, 0% 220%, 0% 0%)");
+      pop("#s6 .s6-c", 18.3, 0, 0.7);
+      F("#s6 .s6-sq", { scale: 0, rotation: -60 }, { scale: 1, rotation: 18, duration: 0.7, ease: "back.out(2)" }, 18.45);
+      F("#s6 .s6-st", { x: -700 }, { x: 0, duration: 0.8, ease: "power4.out" }, 18.5);
+      rise("#s6 .title .ln > span", 18.4, 0.08);
+      F("#s6 .row", { x: -900 }, { x: 0, duration: 0.6, ease: "power4.out", stagger: 0.1 }, 18.75);
+      // the joke: LibreChat gets struck out
+      To("#s6 .row.lc", { scale: 1.05, duration: 0.2, ease: "power2.out" }, 20.6);
+      F("#s6 .strike", { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power3.inOut" }, 20.75);
+      To("#s6 .row.lc", { scale: 1, backgroundColor: "rgba(8,10,60,0.5)", duration: 0.3, ease: "power2.out" }, 20.95);
+      To("#s6 .row.lc .aname, #s6 .row.lc .rank, #s6 .row.lc .acount", { opacity: 0.55, duration: 0.3 }, 20.95);
+      F("#s6 .stamp", { scale: 2.4, opacity: 0, rotation: -8 }, { scale: 1, opacity: 1, rotation: -8, duration: 0.3, ease: "power4.in" }, 21.0);
+      F("#s6 .list", { x: 0 }, { x: 14, duration: 0.05, yoyo: true, repeat: 3, ease: "none" }, 21.3);
+      rise("#s6 .joke .ln > span", 21.35, 0.12);
+      drift("#s6 .s6-c", 19.0, 4.5, { x: 70, y: 60 });
+      drift("#s6 .s6-sq", 19.2, 4.3, { rotation: 70, x: -40 });
+      drift("#s6 .s6-st", 19.3, 4.2, { x: 140 });
+      push("#s6", 23.5);
+
+      // ===== S7 graveyard (23.5–28.5)
+      scene(6, 1.4);
+      wipe("#s7", 23.5, "inset(50% 0% 50% 0%)", "inset(0% 0% 0% 0%)");
+      pop("#s7 .s7-c", 23.35, 0, 0.7);
+      pop("#s7 .s7-b", 23.45, 0, 0.7);
+      rise("#s7 .mono:first-child .ln > span", 23.4);
+      rise("#s7 .tried .ln > span", 23.45, 0.1, 0.6);
+      count("c-158", 158, 23.45, 1.0, "~");
+      F("#s7 .split .a", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power4.out" }, 24.0);
+      F("#s7 .split .k", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "power4.out" }, 24.3);
+      rise("#s7 .stat.alive .ln > span", 24.1, 0.06);
+      rise("#s7 .stat.dead .ln > span", 24.4, 0.06);
+      F("#s7 .tomb", { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.35, ease: "back.out(2)", stagger: 0.04 }, 24.75);
+      // the kill sweep lands on the music's B-section lift: one strike per quarter-beat
+      tl.fromTo("#s7 .tomb .x", { scaleX: 0 }, { scaleX: 1, duration: 0.15, ease: "power2.out", stagger: BEAT / 4 }, LIFT - 0.15);
+      tl.to("#s7 .tomb", { opacity: 0.5, duration: 0.2, stagger: BEAT / 4 }, LIFT);
+      tl.fromTo("#s7 .wall", { scale: 1 }, { scale: 1.035, duration: 0.12, yoyo: true, repeat: 1, ease: "power2.out" }, LIFT);
+      tl.fromTo("#s7 .stat.dead .v", { scale: 1 }, { scale: 1.18, duration: 0.15, yoyo: true, repeat: 1, ease: "power2.out", transformOrigin: "100% 50%" }, LIFT);
+      tl.fromTo("#s7 .bg", { filter: "brightness(1.5)" }, { filter: "brightness(1)", duration: 0.6, ease: "power2.out", immediateRender: false }, LIFT);
+      tl.fromTo("#s7 .joke .ln > span", { yPercent: 118, rotation: 4 }, { yPercent: 0, rotation: 0, duration: 0.62, ease: "power4.out" }, LIFT + 4 * BEAT);
+      drift("#s7 .s7-c", 24.0, 4.5, { x: -50, y: -40, rotation: 20 });
+      drift("#s7 .s7-b", 24.1, 4.4, { x: 60 });
+      push("#s7", 28.5);
+
+      // ===== S8 night owl (28.5–33)
+      scene(7, 1.4);
+      wipe("#s8", 28.5, "inset(0% 0% 100% 0%)", "inset(0% 0% 0% 0%)");
+      F("#s8 .star", { scale: 0 }, { scale: 1, duration: 0.4, ease: "back.out(3)", stagger: 0.03 }, 28.3);
+      To("#s8 .star", { opacity: 0.25, duration: 0.5, yoyo: true, repeat: 9, ease: "sine.inOut", stagger: 0.09 }, 29.0);
+      F("#s8 .s8-moon, #s8 .s8-glow", { y: 320, rotation: -40 }, { y: 0, rotation: 0, duration: 1.0, ease: "power4.out" }, 28.2);
+      To("#s8 .s8-moon", { rotation: 12, y: 14, duration: fill(29.2), ease: "sine.inOut" }, 29.2);
+      To("#s8 .s8-glow", { scale: 1.15, duration: 0.9, yoyo: true, repeat: 6, ease: "sine.inOut" }, 29.2);
+      F("#s8 .s8-hill", { y: 300 }, { y: 0, duration: 0.8, ease: "power3.out" }, 28.3);
+      rise("#s8 .mono:first-child .ln > span", 28.4);
+      rise("#s8 .giant .ln > span", 28.45, 0, 0.6);
+      count("c-23", 23, 28.45, 0.9, "", "%");
+      rise("#s8 .sub .ln > span", 28.8, 0.08);
+      rise("#s8 .sub2 .ln > span", 29.2);
+      F("#s8 .chip", { scale: 0 }, { scale: 1, duration: 0.45, ease: "back.out(2)", stagger: 0.12 }, 29.5);
+      F("#s8 .term", { y: 80, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power4.out" }, 29.85);
+      (function () {
+        const el = document.getElementById("typed"); const o = { n: 0 };
+        F(o, { n: 0 }, { n: COMMIT_MSG.length, duration: 1.6, ease: "none", onUpdate: () => { el.textContent = COMMIT_MSG.slice(0, Math.round(o.n)); } }, 30.15);
+      })();
+      To("#s8 .caret", { opacity: 0, duration: 0.01, yoyo: true, repeat: 2 * Math.floor(fill(31.6) / 0.8) - 1, repeatDelay: 0.39 }, 31.6);
+      push("#s8", 33);
+
+      // ===== S9 busiest (33–37)
+      scene(8, 1.4);
+      wipe("#s9", 33, "circle(0px at 200px 1700px)", "circle(2300px at 200px 1700px)");
+      pop("#s9 .s9-c", 32.8, 0, 0.7);
+      pop("#s9 .s9-blob", 32.9, 0, 0.8);
+      F("#s9 .s9-st", { x: 600 }, { x: 0, duration: 0.8, ease: "power4.out" }, 33.0);
+      rise("#s9 .mono:first-child .ln > span", 32.9);
+      rise("#s9 .giant .ln > span", 32.95, 0, 0.65);
+      rise("#s9 .sub .ln > span", 33.3, 0.1);
+      F("#s9 .tile", { y: 120, opacity: 0 }, { y: 0, opacity: 1, duration: 0.55, ease: "power4.out", stagger: 0.12 }, 33.75);
+      count("c-224", 224, 33.8, 1.0);
+      count("c-15", 15, 33.95, 1.0);
+      F("#s9 .streak i", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out", stagger: 0.015 }, 33.95);
+      F("#s9 .streak i b", { scaleY: 0 }, { scaleY: 1, duration: 0.22, ease: "back.out(2)", stagger: 0.06 }, 34.2);
+      F("#s9 .slbl", { opacity: 0 }, { opacity: 1, duration: 0.3 }, 34.4);
+      drift("#s9 .s9-c", 33.5, 3.5, { x: -60, y: 50 });
+      drift("#s9 .s9-blob", 33.6, 3.4, { x: 80, rotation: 30 });
+      drift("#s9 .s9-st", 33.8, 3.2, { x: -120 });
+      push("#s9", 37);
+
+      // ===== S10 personality (37–40)
+      scene(9, 1.4);
+      wipe("#s10", 37, "polygon(100% 0%, 100% 0%, 100% 0%, 100% 0%)", "polygon(100% 0%, -120% 0%, 100% 220%, 100% 0%)");
+      pop("#s10 .s10-c", 36.8, 0, 0.7);
+      pop("#s10 .s10-r", 36.9, 0, 0.7);
+      F("#s10 .s10-st", { x: 600 }, { x: 0, duration: 0.8, ease: "power4.out" }, 36.9);
+      F("#s10 .eye", { scale: 0 }, { scale: 1, duration: 0.6, ease: "back.out(2.2)", stagger: 0.08 }, 36.85);
+      F("#s10 .beak", { scale: 0 }, { scale: 1, duration: 0.4, ease: "back.out(3)" }, 37.1);
+      F("#s10 .pupil", { x: 0, y: 0 }, { x: 34, y: 24, duration: 0.5, ease: "power3.inOut" }, 37.5);
+      F("#s10 .lid", { scaleY: 0 }, { scaleY: 1, duration: 0.1, yoyo: true, repeat: 1, ease: "power2.in" }, 38.3);
+      To("#s10 .pupil", { x: -30, y: 10, duration: 0.5, ease: "power3.inOut" }, 38.7);
+      rise("#s10 .lbl .ln > span", 37.0);
+      rise("#s10 .big .ln > span", 37.05, 0.1, 0.7);
+      rise("#s10 .sub .ln > span", 37.6, 0.12);
+      drift("#s10 .s10-c", 37.4, 2.6, { x: 60, y: -40 });
+      drift("#s10 .s10-r", 37.4, 2.6, { x: -50, y: -40 });
+      drift("#s10 .s10-st", 37.7, 2.3, { x: -90 });
+      push("#s10", 40);
+
+      // ===== S11 summary (40–45)
+      scene(10, 1.4);
+      wipe("#s11", 40, "inset(100% 0% 0% 0% round 0px)", "inset(0% 0% 0% 0% round 0px)");
+      F("#s11 .art", { scale: 0, rotation: -12 }, { scale: 1, rotation: 0, duration: 0.6, ease: "back.out(1.8)" }, 40.2);
+      F("#s11 .card", { y: 260, scale: 0.9, rotation: -3 }, { y: 0, scale: 1, rotation: 0, duration: 0.8, ease: "power4.out" }, 39.85);
+      rise("#s11 .htitle .ln > span", 40.1, 0.08);
+      F("#s11 .cell", { y: 50, opacity: 0 }, { y: 0, opacity: 1, duration: 0.5, ease: "power3.out", stagger: 0.12 }, 40.5);
+      pop("#s11 .s11-c1", 40.0, 0, 0.8);
+      pop("#s11 .s11-c2", 40.1, 0, 0.8);
+      rise("#s11 .bye .ln > span", 41.8, 0, 0.7);
+      drift("#s11 .s11-c1", 40.8, 4.2, { x: -60, y: -40 });
+      drift("#s11 .s11-c2", 40.8, 4.2, { x: 50, y: -30 });
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
