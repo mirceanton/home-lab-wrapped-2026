@@ -101,7 +101,8 @@ function appSamples(items, title) {
   const names = items.map(label).filter(Boolean).slice(0, 3);
   if (!names.length) return null;
   const line = element("p", "samples");
-  line.append(element("strong", "", title), document.createTextNode(` · ${names.join(", ")}`));
+  line.append(element("strong", "", title), document.createTextNode(" · "),
+    element("span", title === "Skipped" ? "skipped-names" : "", names.join(", ")));
   return line;
 }
 
@@ -125,20 +126,28 @@ export function buildCards(report, identity) {
   intro.append(element("span", "title-year", year), document.createTextNode("Homelab Wrapped"));
   add("intro", "Your Homelab Wrapped",
     intro,
-    element("p", "repo-name", repo),
-    label(you?.name) && element("p", "eyebrow badge", `Top human · ${label(you.name)}`));
+    element("p", "repo-name", repo));
 
   if (positive(totals?.commits)) {
+    const breakdown = element("div", "commit-breakdown");
     const botMeter = element("div", "share-meter");
     botMeter.setAttribute("aria-hidden", "true");
     const fill = element("span");
     fill.style.width = `${percent(totals.bot_share) ? totals.bot_share : 0}%`;
     botMeter.append(fill);
+    const labels = element("div", "commit-labels");
+    const breakdownLabel = (name, value, fallback) =>
+      `${name} · ${Number.isSafeInteger(value) && value >= 0 ? count(value) : `${fallback}%`}`;
+    labels.append(
+      element("span", "commit-label bots", breakdownLabel("Bots", totals.bot_commits, totals.bot_share)),
+      element("span", "commit-label humans", breakdownLabel("Humans", totals.human_commits, 100 - totals.bot_share)),
+    );
+    breakdown.append(botMeter, labels);
     add("commits", "Total plays",
       eyebrow("Total plays"),
       statTitle(count(totals.commits), totals.commits === 1 ? "commit" : "commits"),
       caption("total", percent(totals.bot_share) ? `${totals.bot_share}% came from bots.` : ""),
-      percent(totals.bot_share) && botMeter);
+      percent(totals.bot_share) && breakdown);
   }
 
   const artists = ranked(report.top_artists, "name", "commits", 3);

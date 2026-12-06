@@ -283,12 +283,6 @@ const CARDS = {
     m.rise(kids(node, ".copy, .samples").map(maskBlock), 0.9, 0.12);
     const skipped = [...node.querySelectorAll(".samples")].find((p) => p.textContent.startsWith("Skipped"));
     if (skipped) {
-      const strike = document.createElement("i");
-      strike.className = "strike";
-      strike.setAttribute("aria-hidden", "true");
-      skipped.append(strike);
-      m.restores.push(() => strike.remove());
-      m.tl.fromTo(strike, { scaleX: 0 }, { scaleX: 1, duration: 0.3, ease: "power3.inOut" }, 1.7);
       m.tl.to(skipped, { opacity: 0.55, duration: 0.3 }, 1.95);
       m.tl.fromTo(node, { x: 0 }, { x: 10, duration: 0.05, yoyo: true, repeat: 3, ease: "none", clearProps: "transform" }, 2);
     }

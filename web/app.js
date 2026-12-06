@@ -1,7 +1,6 @@
 import { buildCards, element, label, replaceArt } from "./cards.js";
 import { animateCard, transition } from "./motion.js";
 
-const DEFAULT_YEAR = 2026;
 const POLL_DELAY = 2_000;
 const POLL_TIMEOUT = 5 * 60_000;
 const CARD_DURATION = 5_000;
@@ -19,7 +18,6 @@ const loading = byId("loading");
 const player = byId("player");
 const form = byId("repo-form");
 const repoInput = byId("repo");
-const yearInput = byId("year");
 const formError = byId("form-error");
 const loadingTitle = byId("loading-title");
 const loadingStatus = byId("loading-status");
@@ -97,22 +95,6 @@ function normalizeRepo(value) {
 function parseYear(value) {
   return /^[1-9]\d{3}$/.test(String(value)) ? Number(value) : null;
 }
-
-function selectYear(year) {
-  if (!Array.from(yearInput.options).some((option) => Number(option.value) === year)) {
-    const option = element("option", "", year);
-    option.value = year;
-    yearInput.prepend(option);
-  }
-  yearInput.value = year;
-}
-
-for (let year = Math.max(DEFAULT_YEAR, new Date().getFullYear()); year >= 2005; year--) {
-  const option = element("option", "", year);
-  option.value = year;
-  yearInput.append(option);
-}
-selectYear(DEFAULT_YEAR);
 
 function detail(body) {
   if (Array.isArray(body?.detail)) {
@@ -201,7 +183,7 @@ async function fetchWrapped(repo, year, signal) {
   }
 }
 
-async function start({ rawRepo, rawYear = DEFAULT_YEAR, demo, startCard = 0 }) {
+async function start({ rawRepo, rawYear = new Date().getFullYear(), demo, startCard = 0 }) {
   activeRequest?.abort();
   activeRequest = null;
   formMessage("");
@@ -224,10 +206,9 @@ async function start({ rawRepo, rawYear = DEFAULT_YEAR, demo, startCard = 0 }) {
     year = parseYear(rawYear);
     if (!year) {
       formMessage("Choose a four-digit year.");
-      yearInput.focus();
+      repoInput.focus();
       return;
     }
-    selectYear(year);
   }
 
   const request = new AbortController();
@@ -459,7 +440,7 @@ function returnToForm() {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  start({ rawRepo: repoInput.value, rawYear: yearInput.value });
+  start({ rawRepo: repoInput.value });
 });
 repoInput.addEventListener("input", () => formMessage(""));
 byId("cancel").addEventListener("click", returnToForm);
@@ -523,7 +504,7 @@ const params = new URLSearchParams(location.search);
     const card = Number.parseInt(params.get("card") ?? "0", 10);
     start({
       rawRepo: params.get("repo"),
-      rawYear: params.get("year") ?? DEFAULT_YEAR,
+      rawYear: params.get("year") ?? new Date().getFullYear(),
       startCard: Number.isSafeInteger(card) && card > 0 ? card : 0,
     });
   }
