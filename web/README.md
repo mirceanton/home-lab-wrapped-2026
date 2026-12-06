@@ -16,7 +16,9 @@ Use the left or right side of the story, the arrow buttons, or the arrow keys to
 
 ## API contract
 
-Requests go to the same origin. The form accepts a GitHub repository URL or `owner/name`, sends the normalized `owner/name`, and defaults to 2026.
+Requests go to the same origin. The form accepts a GitHub repository URL or `owner/name` and sends the normalized `owner/name` with the current year from the browser's local clock. Existing shared links retain their specified year.
+
+The [Git logo](https://git-scm.com/community/logos) is by Jason Long and is licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The SVG is sourced from [Authentic Brand Logos](https://www.svgnexus.com/en/icons/authentic-brand-logos/git).
 
 - Submit with `POST /api/wrapped`, `Content-Type: application/json`, and body `{"repo":"owner/name","year":2026}`.
 - Job responses include `status`, `repo`, and `year`. A cached POST returns HTTP 200 with `status: "done"` and the report in `result`. [Report schema](../docs/schema.md)
