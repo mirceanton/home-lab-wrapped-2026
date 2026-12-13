@@ -1,6 +1,6 @@
 # Homelab Wrapped web player
 
-Serve this directory over HTTP. The player runs directly in the browser with no build step and uses local fonts. Card and chart entrances use GSAP 3.15.0 with Subresource Integrity. Playback and navigation work without those entrances if the script fails to load. The summary preview and 1080 × 1350 PNG export use the same Canvas drawing. [GSAP on cdnjs](https://cdnjs.com/libraries/gsap/3.15.0)
+Serve this directory over HTTP. The player runs directly in the browser with no build step and uses local fonts. Card and chart entrances use GSAP 3.15.1 with Subresource Integrity. Playback and navigation work without those entrances if the script fails to load. The summary preview and 1080 × 1350 PNG export use the same Canvas drawing. [GSAP on cdnjs](https://cdnjs.com/libraries/gsap/3.15.1)
 
 ## Run locally
 
@@ -40,4 +40,4 @@ Run this from the repository root.
 docker build -t homelab-wrapped-web web
 ```
 
-The unprivileged NGINX 1.30.6 Alpine image serves the player on port 8080. In production the gateway routes `/api/` straight to the api Service, so the image's `nginx.conf` only serves static files and starts without any backend. For local runs, mount `nginx.dev.conf` over `/etc/nginx/conf.d/default.conf`; it also proxies `/api/` to `http://api:8000`. It serves a Content Security Policy that allows local scripts and cdnjs, compresses JavaScript, CSS, and JSON with gzip, and caches assets and fonts for 30 days.
+The unprivileged NGINX 1.31.7 Alpine image serves the player on port 8080. In production the gateway routes `/api/` straight to the api Service, so the image's `nginx.conf` only serves static files and starts without any backend. For local runs, mount `nginx.dev.conf` over `/etc/nginx/conf.d/default.conf`; it also proxies `/api/` to `http://api:8000`. It serves a Content Security Policy that allows local scripts and cdnjs, compresses JavaScript, CSS, and JSON with gzip, and caches assets and fonts for 30 days.
