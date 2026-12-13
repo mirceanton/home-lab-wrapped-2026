@@ -2,7 +2,7 @@
 # then open http://localhost:8080 (web) or curl http://localhost:8000/api/wrapped
 services:
   cache:
-    image: docker.dragonflydb.io/dragonflydb/dragonfly:v1.36.0
+    image: docker.dragonflydb.io/dragonflydb/dragonfly:v2.2.0
     command: ["--proactor_threads=1", "--version_check=false"]
   api:
     build: {context: ., target: api}
