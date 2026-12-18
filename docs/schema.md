@@ -6,15 +6,15 @@ See `fixtures/*.json` for real examples.
 | Field | Meaning | Card |
 |---|---|---|
 | `repo`, `year` | `owner/name`, calendar year | intro |
-| `totals.commits / bot_commits / human_commits / bot_share / authors` | non-merge commits in the year; bots = author matches `[bot]`, renovate, dependabot, flux... | total plays |
-| `you.name / commits / active_days / longest_streak` | "you" = the human with the most commits | intro, streak |
-| `top_artists[] {name, commits, bot}` | top 5 authors, bots included | top artist |
-| `top_artist_is_bot` | true when a bot out-committed every human | "your top artist wasn't you" |
+| `totals.commits / bot_commits / ai_commits / human_commits / bot_share / authors` | non-merge commits in the year; bots = author matches `[bot]`, renovate, dependabot, flux...; ai = coding agents (Claude, Copilot, Cursor Agent...), counted in neither bots nor humans | total plays |
+| `you.name / commits / active_days / longest_streak` | "you" = the human (not bot, not AI agent) with the most commits; spellings differing only by case are merged | intro, streak |
+| `top_artists[] {name, commits, bot, ai}` | top 5 authors, bots and AI agents included | top artist |
+| `top_artist_is_bot` | true when a bot or AI agent out-committed every human | "your top artist wasn't you" |
 | `top_genres[] {name, commits}` | your commits per namespace folder | top genres |
 | `on_repeat[] {app, commits}` | apps you touched most | on repeat |
 | `most_bumped[] {app, commits}` | apps bots touched most | bot's favourites |
 | `top_deps[] {name, updates}` | names from bot commit subjects ("update X") | most played by the bot |
-| `apps.start / end / survivors / new / removed` | app counts on 1 Jan vs 31 Dec (ks.yaml / helmrelease.yaml dirs) | new releases / skipped tracks |
+| `apps.start / end / survivors / new / removed` | app counts on 1 Jan vs 31 Dec: ks.yaml dirs under `apps/` (helmrelease.yaml dirs only when there are no ks.yaml), one per name; `*-crds` dropped, `foo-operator` / `foo-instance` folded into `foo` | new releases / skipped tracks |
 | `apps.rebuilt` | fewer than 30% of today's apps existed on 1 Jan, so treat "new" as "rebuilt" | "you rebuilt everything" |
 | `apps.new_sample[] / removed_sample[]` | up to 24 names each | logo walls |
 | `night_owl.commits / pct / latest {time,date,subject}` | your commits 00:00 to 04:59 author-local time | night owl |
