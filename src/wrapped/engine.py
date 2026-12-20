@@ -6,7 +6,8 @@ Only needs git, and works on bare, blobless clones (tree + commit data only).
 App detection follows the common home-ops convention: a Flux Kustomization file
 named ks.yaml / app.ks.yaml / *.ks.yaml, where the app is the directory that
 holds it and its "genre" (namespace) is the directory above. Repos without
-ks.yaml files fall back to <ns>/<app>/app/helmrelease.yaml.
+ks.yaml files fall back to <ns>/<app>/app/helmrelease.yaml. App names are then
+canonicalised (see canonical_apps) so one app is counted once.
 """
 from __future__ import annotations
 
@@ -20,6 +21,13 @@ SCHEMA_VERSION = 1
 
 BOT_NAME_RE = re.compile(r"\[bot\]$|^renovate|^dependabot|^github-actions|^flux|-bot$|^bot-", re.I)
 KS_RE = re.compile(r"(^|/)([a-z0-9-]+\.)?ks\.ya?ml$")
+# Commits written by coding agents. Not bots (they don't bump deps) and not you.
+AI_NAMES = {"claude", "codex", "copilot", "cursor agent", "openhands", "jules"}
+AI_EMAILS = {"noreply@anthropic.com", "cursoragent@cursor.com", "openhands@all-hands.dev"}
+# A ks.yaml sitting directly in the namespace folder (apps/<ns>/app.ks.yaml) deploys an
+# app named after the namespace only with one of these stems; gateway.ks.yaml,
+# worker-pool.ks.yaml and friends are namespace plumbing.
+NS_LEVEL_APP_STEMS = {"app", "operator", "jobs", "ks"}
 HR_RE = re.compile(r"(^|/)helm-?release\.ya?ml$", re.I)
 DEP_RE = re.compile(
     r"update (?:(?:dependency|image|helm release|chart|action|docker|module|terraform|"
@@ -51,12 +59,20 @@ def is_bot(name: str) -> bool:
     return bool(BOT_NAME_RE.search(name.strip()))
 
 
+def is_ai(name: str, email: str = "") -> bool:
+    email = email.strip().casefold()
+    return (name.strip().casefold() in AI_NAMES or email in AI_EMAILS
+            or email.endswith("+copilot@users.noreply.github.com"))
+
+
 def app_of(path: str) -> tuple[str, str] | None:
     """Map a ks.yaml or helmrelease.yaml path to (genre, app).
 
     apps/media/jellyfin/ks.yaml                 -> ('media', 'jellyfin')
     apps/media/jellyfin/app/helmrelease.yaml    -> ('media', 'jellyfin')
     apps/main/media/apps/jellyfin/ks.yaml       -> ('media', 'jellyfin')
+    apps/konflate/app.ks.yaml                   -> ('konflate', 'konflate')
+    apps/auth/gateway.ks.yaml                   -> None (namespace plumbing)
     """
     parts = path.split("/")[:-1]  # directories only
     if HR_RE.search(path) and parts and parts[-1] == "app":
@@ -66,6 +82,9 @@ def app_of(path: str) -> tuple[str, str] | None:
     app = parts[-1]
     genre = next((p for p in reversed(parts[:-1]) if p not in NOISE and not p.startswith(".")), None)
     if genre is None:
+        stem = path.rsplit("/", 1)[-1].split(".")[0]
+        if KS_RE.search(path) and len(parts) >= 2 and parts[-2] == "apps" and stem in NS_LEVEL_APP_STEMS:
+            return app, app
         return None
     return genre, app
 
@@ -74,8 +93,26 @@ def apps_at(repo: str, rev: str) -> set[tuple[str, str]]:
     if not rev:
         return set()
     files = git(repo, "ls-tree", "-r", "--name-only", rev).splitlines()
-    found = {app_of(f) for f in files if KS_RE.search(f) or HR_RE.search(f)}
+    ks = [f for f in files if KS_RE.search(f)]
+    # Under an apps/ folder when the repo has one: cluster-level Kustomizations
+    # (cluster-apps.ks.yaml, bootstrap/, terraforms/) are not apps.
+    if any("apps" in f.split("/")[:-1] for f in ks):
+        ks = [f for f in ks if "apps" in f.split("/")[:-1]]
+    # HelmReleases only as a fallback: next to ks.yaml they are sub-charts (crds, control-plane...)
+    found = {app_of(f) for f in (ks or [f for f in files if HR_RE.search(f)])}
     return {a for a in found if a}
+
+
+def canonical_apps(names: set[str]) -> dict[str, str]:
+    """One name per app: drop CRD-only bundles, fold foo-operator / foo-instance into foo
+    when foo is deployed too (grafana-operator -> grafana)."""
+    out = {}
+    for n in names:
+        if n.endswith("-crds"):
+            continue
+        base = re.sub(r"-(operator|instance)$", "", n)
+        out[n] = base if base in names else n
+    return out
 
 
 def canonical_authors(commits: list[dict]) -> None:
@@ -94,13 +131,15 @@ def read_commits(repo: str, year: int) -> list[dict]:
     # --no-renames matters: rename detection needs blobs, which a blobless clone
     # would fetch lazily one by one.
     log = git(repo, "log", f"--since={since}", f"--until={until}", "--no-merges", "--no-renames",
-              "--format=\x1e%H\x1f%an\x1f%aI\x1f%s", "--name-only", timeout=300)
+              "--format=\x1e%H\x1f%an\x1f%ae\x1f%aI\x1f%s", "--name-only", timeout=300)
     commits = []
     for chunk in log.split("\x1e")[1:]:
         head, *files = chunk.strip("\n").split("\n")
-        sha, author, date, subject = head.split("\x1f", 3)
+        sha, author, email, date, subject = head.split("\x1f", 4)
+        bot = is_bot(author)
         commits.append(dict(sha=sha, author=author.strip(), date=dt.datetime.fromisoformat(date),
-                            subject=subject, files=[f for f in files if f], bot=is_bot(author)))
+                            subject=subject, files=[f for f in files if f], bot=bot,
+                            ai=not bot and is_ai(author, email)))
     canonical_authors(commits)
     return commits
 
@@ -136,7 +175,9 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     end = apps_at(repo, rev_before(repo, f"{year + 1}-01-01T00:00:00"))
 
     bots = [c for c in commits if c["bot"]]
-    humans = [c for c in commits if not c["bot"]]
+    ais = [c for c in commits if c["ai"]]
+    ai_names = {c["author"] for c in ais}
+    humans = [c for c in commits if not c["bot"] and not c["ai"]]
     authors = collections.Counter(c["author"] for c in commits)
     human_authors = collections.Counter(c["author"] for c in humans)
     you = human_authors.most_common(1)[0][0] if human_authors else None
@@ -151,7 +192,10 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     office = sum(1 for c in mine if c["date"].weekday() < 5 and 9 <= c["date"].hour < 18)
 
     # Apps touched per commit, matched by name so layout changes don't break it
-    app_names = {a for _, a in start | end}
+    canon = canonical_apps({a for _, a in start | end})
+    start = {(ns, canon[a]) for ns, a in start if a in canon}
+    end = {(ns, canon[a]) for ns, a in end if a in canon}
+    app_names = set(canon)
     ns_of = {a: ns for ns, a in end} | {a: ns for ns, a in start if a not in {x for _, x in end}}
     touched_you, touched_bot, genre = collections.Counter(), collections.Counter(), collections.Counter()
     for c in commits:
@@ -162,7 +206,7 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
                 continue
             for p in parts[:-1]:
                 if p in app_names:
-                    seen.add(p)
+                    seen.add(canon[p])
                     break
         for app in seen:
             if c["bot"]:
@@ -194,12 +238,14 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
         "repo": name or os.path.basename(os.path.abspath(repo)).removesuffix(".git"),
         "year": year,
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "totals": {"commits": len(commits), "bot_commits": len(bots), "human_commits": len(humans),
+        "totals": {"commits": len(commits), "bot_commits": len(bots), "ai_commits": len(ais),
+                   "human_commits": len(humans),
                    "bot_share": bot_share, "authors": len(authors)},
         "you": {"name": you, "commits": n_mine, "active_days": len(days),
                 "longest_streak": longest_streak(days)},
-        "top_artists": [{"name": a, "commits": n, "bot": is_bot(a)} for a, n in authors.most_common(5)],
-        "top_artist_is_bot": bool(top_artist[0]) and is_bot(top_artist[0]),
+        "top_artists": [{"name": a, "commits": n, "bot": is_bot(a), "ai": a in ai_names}
+                        for a, n in authors.most_common(5)],
+        "top_artist_is_bot": bool(top_artist[0]) and (is_bot(top_artist[0]) or top_artist[0] in ai_names),
         "top_genres": [{"name": g, "commits": n} for g, n in genre.most_common(5) if g != "?"],
         "on_repeat": [{"app": a, "commits": n} for a, n in touched_you.most_common(6)],
         "most_bumped": [{"app": a, "commits": n} for a, n in touched_bot.most_common(5)],
