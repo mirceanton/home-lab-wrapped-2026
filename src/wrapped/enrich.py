@@ -64,8 +64,12 @@ Reply with ONLY a JSON object of this shape:
  "lines": {""" + ", ".join(f'"{k}": "<max 110 chars>"' for k in LINE_KEYS) + """},
  "genres": {"<raw namespace from top_genres>": "<1-3 word music-genre-style name>"}}
 Each line captions the card of the same name and must stay under 110 characters.
-Genre names must sound like real music genres, not adjectives: e.g. media -> "Media Pop", \
-observability -> "Observability Ambient", kube-system -> "Control-Plane Classics", networking -> "Packet Punk".
+Genre names must sound like real music genres, not adjectives: a word or two about what the namespace \
+does, plus a musical style that suits it. Draw from the whole record store (punk, ambient, techno, jazz, \
+dub, metal, folk, house, synthwave, trap, shoegaze, bluegrass, disco, opera, ska, lo-fi...). Every name \
+in one reply uses a different style: no two may end in the same word, and use "pop" at most once. \
+Shape (pick your own styles): observability -> "Observability Ambient", networking -> "Packet Punk", \
+storage -> "Deep Disk Dub".
 """
 
 
