@@ -13,8 +13,11 @@ browser ──> web (static player) ──> api ──XADD──> Dragonfly stre
 
 - **engine** (`src/wrapped/engine.py`): git-only stats. Works on a bare, blobless clone
   (`git clone --bare --filter=blob:none`), so a big home-ops repo costs ~2 s and ~40 MB.
-- **queue**: a Redis Stream (`wrapped:jobs`, group `workers`) on Dragonfly. Acked jobs are deleted, so the
-  stream length is the backlog KEDA scales on. Dead workers' jobs are reclaimed with XAUTOCLAIM.
+- **queue** (`src/wrapped/queue.py`): Redis Streams on Dragonfly, `wrapped:jobs` (group `workers`) and
+  `wrapped:renders` (group `renderers`), under the same rules. Finished entries are deleted, so the stream length is
+  the backlog KEDA scales on. A failed job is tried again a little later: 3 attempts for a Wrapped, 2 for a render
+  (a video costs minutes of CPU), then it goes to `wrapped:dead`. A dead worker's job is taken over with XAUTOCLAIM
+  and counts as a failed attempt, so a job that kills its worker can't come back forever.
 - **worker**: reads `wrapped:jobs`, clones into scratch, runs the engine, stores JSON, deletes the clone.
 - **api**: validates the repo (public github.com, size cap), checks the cache, enqueues, serves status/results.
 - **web**: static page and the in-browser animation, driven by the JSON (`docs/schema.md`).
@@ -43,7 +46,7 @@ PYTHONPATH=src python3 -m wrapped.cli /tmp/home-ops.git --year 2026
 | `REDIS_URL` | api, worker | `redis://localhost:6379/0` (Dragonfly works) |
 | `GITHUB_TOKEN` | api | empty: unauthenticated metadata lookups (60/h) |
 | `MAX_REPO_KB`, `RATE_LIMIT_PER_HOUR`, `MAX_QUEUE_DEPTH`, `CLIENT_IP_HEADER` | api | 1 GB, 20, 500, empty (socket peer) |
-| `RESULT_TTL_SECONDS`, `MAX_ATTEMPTS`, `RETRY_DELAY_SECONDS`, `CLAIM_IDLE_MS`, `CLONE_TIMEOUT_SECONDS` | worker | 14 d, 3, 15, 5 min, 180 |
+| `RESULT_TTL_SECONDS`, `MAX_ATTEMPTS`, `RETRY_DELAY_SECONDS`, `CLAIM_IDLE_MS`, `CLONE_TIMEOUT_SECONDS` | worker (`RETRY_DELAY_SECONDS`: renderer too) | 14 d, 3, 15, 5 min, 180 |
 | `PUBLIC_URL` | api | empty: origin for share links, taken from the request's Host header; set it to your public URL |
 | `MEDIA_URL`, `MEDIA_VERSION`, `MEDIA_TTL_SECONDS` | api, worker, renderer | empty (public base URL of the bucket; empty turns previews and video off), `1` (bump when the design changes: everything re-renders under new keys), 29 d (keep below the bucket's lifecycle rule) |
 | `RENDER_RATE_PER_HOUR` | api | 30 renders queued per client IP; a video counts 5 |
@@ -89,8 +92,8 @@ The api serves Prometheus metrics at `/metrics` (not routed publicly; the gatewa
 - `wrapped_job_phase_seconds{phase}`: clone, stats, captions, art
 - `wrapped_job_seconds`: generation time per Wrapped, clone to playable (art excluded)
 - `wrapped_job_llm_tokens{kind}`: tokens per generation, per agent (captions, art)
-- `wrapped_queue_wait_seconds`, `wrapped_queue_depth`, `wrapped_queue_pending`, `wrapped_dead_letters`
-- `wrapped_renders_total{kind,outcome}`, `wrapped_render_seconds{kind}`, `wrapped_render_frames_total` (renderer, `:9000`), `wrapped_render_queue_depth` (api)
+- `wrapped_queue_wait_seconds`, `wrapped_queue_depth`, `wrapped_queue_pending`, `wrapped_dead_letters` (jobs and renders)
+- `wrapped_renders_total{kind,outcome}` (ok, skipped, retried, failed), `wrapped_render_seconds{kind}`, `wrapped_render_frames_total` (renderer, `:9000`), `wrapped_render_queue_depth` (api)
 - `wrapped_llm_calls_total{kind,model,outcome}`, `wrapped_llm_tokens_total{kind,model}`
 - `wrapped_year_total{year,counter}` and `wrapped_year_unique_repos{year}`: durable totals kept in
   Dragonfly (`wrapped:stats:<year>`, plus a HyperLogLog of repos), so they survive pod restarts and

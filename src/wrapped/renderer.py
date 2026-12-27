@@ -27,6 +27,7 @@ from prometheus_client import start_http_server
 
 from . import media
 from . import metrics as m
+from . import queue as q
 from . import settings as s
 
 log = logging.getLogger("wrapped.renderer")
@@ -36,7 +37,6 @@ OG_SIZE = media.OG_SIZE
 CARD_SECONDS = 5  # keep in step with CARD_DURATION in web/app.js
 CDN = "https://cdnjs.cloudflare.com/"  # GSAP, only needed for the animated video
 FALLBACK_BG = "#17092b"
-CLAIM_IDLE_MS = 10 * 60 * 1000  # a renderer that died mid-video leaves its job for another
 FPS = 30
 END_HOLD = 3  # seconds the last card holds before the video ends
 VIDEO_SIZE = (1080, 1920)
@@ -265,11 +265,12 @@ async def settled_report(db, repo: str, year: int) -> dict:
         await asyncio.sleep(3)
 
 
-async def render_job(db, renderer: Renderer, store: Store, fields: dict) -> None:
-    kind, repo, year, card = fields["kind"], fields["repo"], int(fields["year"]), int(fields.get("card", 0))
+async def render_job(db, renderer: Renderer, store: Store, kind: str, repo: str, year: int, card: int) -> None:
     if kind not in ("og", "video"):
         raise Skip(f"unknown kind {kind!r}")
     name = media.name_for(kind, card)
+    if await db.exists(media.ready_key(repo, year, name)):
+        raise Skip("already rendered")  # its last renderer died between uploading and saying so
     report = await settled_report(db, repo, year)
     started = time.monotonic()
     if kind == "og":
@@ -292,71 +293,40 @@ async def render_job(db, renderer: Renderer, store: Store, fields: dict) -> None
     log.info("rendered %s %s %s in %.1fs", repo, year, name, time.monotonic() - started)
 
 
-def _text(v):
-    return v.decode() if isinstance(v, bytes) else v
+class Renders:
+    """What the queue's consumer needs to know about rendering a file."""
 
+    def __init__(self, db, renderer: Renderer, store: Store):
+        self.db, self.renderer, self.store = db, renderer, store
 
-class Consumer:
-    def __init__(self, db, name: str):
-        self.db, self.name, self.stopping = db, name, False
-        self.last_claim = 0.0
+    def parse(self, fields: dict) -> tuple[str, str, int, int]:
+        return fields["kind"], fields["repo"], int(fields["year"]), int(fields.get("card", 0))
 
-    async def next_job(self):
-        """A job left behind by a dead renderer first (checked every minute), else a new one."""
-        if time.monotonic() - self.last_claim > 60:
-            self.last_claim = time.monotonic()
-            _, claimed, *_ = await self.db.xautoclaim(media.STREAM, media.GROUP, self.name, CLAIM_IDLE_MS,
-                                                      "0-0", count=1)
-            if claimed:
-                return claimed[0]
-        res = await self.db.xreadgroup(media.GROUP, self.name, {media.STREAM: ">"}, count=1, block=5000)
-        return res[0][1][0] if res else None
-
-    async def handle(self, renderer: Renderer, store: Store, entry_id, fields: dict) -> None:
-        fields = {_text(k): _text(v) for k, v in fields.items()}
-        kind = fields.get("kind", "?")
+    async def handle(self, job, attempt: int) -> None:
+        kind, repo, year, card = job
+        await media.hold(self.db, repo, year, media.name_for(kind, card))
         try:
-            await render_job(self.db, renderer, store, fields)
+            await render_job(self.db, self.renderer, self.store, *job)
             m.RENDERS.labels(kind=kind, outcome="ok").inc()
         except Skip as e:
-            log.info("skipped %s: %s", fields, e)
+            log.info("skipped %s: %s", job, e)
             m.RENDERS.labels(kind=kind, outcome="skipped").inc()
-        except Exception:
-            log.exception("render failed: %s", fields)
-            m.RENDERS.labels(kind=kind, outcome="failed").inc()
-        finally:
-            # Done or not, clear the flag so a later request can queue it again.
-            try:
-                name = media.name_for(kind, int(fields.get("card", 0)))
-                await self.db.delete(media.pending_key(fields.get("repo", ""), int(fields.get("year", 0)), name))
-            except (ValueError, TypeError):
-                pass
-            pipe = self.db.pipeline()
-            pipe.xack(media.STREAM, media.GROUP, entry_id)
-            pipe.xdel(media.STREAM, entry_id)
-            await pipe.execute()
+        await media.release(self.db, repo, year, media.name_for(kind, card))
 
-    async def run(self) -> None:
-        await media.ensure_group(self.db)
-        renderer, store = Renderer(), Store()
-        await renderer.start()
-        log.info("renderer %s ready on %s", self.name, media.STREAM)
-        try:
-            while not self.stopping:
-                try:
-                    job = await self.next_job()
-                    if job:
-                        await self.handle(renderer, store, *job)
-                except (aredis.ConnectionError, aredis.TimeoutError) as e:
-                    # Dragonfly restarted: anything we held stays pending and gets reclaimed.
-                    log.warning("redis unavailable (%s), retrying in 5 s", e)
-                    await asyncio.sleep(5)
-                    try:
-                        await media.ensure_group(self.db)
-                    except aredis.RedisError:
-                        pass
-        finally:
-            await renderer.stop()
+    async def retrying(self, job) -> None:
+        kind, repo, year, card = job
+        await media.hold(self.db, repo, year, media.name_for(kind, card))
+        m.RENDERS.labels(kind=kind, outcome="retried").inc()
+
+    async def gave_up(self, job) -> None:
+        kind, repo, year, card = job
+        await media.release(self.db, repo, year, media.name_for(kind, card))
+        m.RENDERS.labels(kind=kind, outcome="failed").inc()
+
+
+def consumer(db, renderer: Renderer, store: Store, name: str, **options) -> q.Consumer:
+    return q.Consumer(db, media.RENDERS, name, Renders(db, renderer, store), max_attempts=media.MAX_ATTEMPTS,
+                      claim_idle_ms=media.CLAIM_IDLE_MS, **options)
 
 
 def main() -> None:
@@ -369,16 +339,21 @@ def main() -> None:
     async def run():
         db = aredis.Redis.from_url(s.REDIS_URL, health_check_interval=30, socket_timeout=30,
                                    socket_connect_timeout=5)
-        consumer = Consumer(db, os.environ.get("HOSTNAME") or f"renderer-{os.getpid()}")
+        renderer, store = Renderer(), Store()
+        w = consumer(db, renderer, store, os.environ.get("HOSTNAME") or f"renderer-{os.getpid()}")
 
         def stop(*_):  # finish the current render, then exit
             log.info("stopping after the current render")
-            consumer.stopping = True
+            w.stopping = True
 
         loop = asyncio.get_running_loop()
         loop.add_signal_handler(signal.SIGTERM, stop)
         loop.add_signal_handler(signal.SIGINT, stop)
-        await consumer.run()
+        await renderer.start()
+        try:
+            await w.run()
+        finally:
+            await renderer.stop()
         await db.aclose()
 
     asyncio.run(run())

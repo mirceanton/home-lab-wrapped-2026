@@ -17,11 +17,11 @@ def test_refresh_reads_durable_totals():
     async def run():
         db = aredis.Redis.from_url(URL)
         await db.flushdb()
-        await q.ensure_group_async(db)
-        await db.xadd(q.STREAM, q.job_fields("a/b", 2026))
+        await q.JOBS.ensure_group(db)
+        await db.xadd(q.JOBS.stream, q.job_fields("a/b", 2026))
         await db.hincrby(m.stats_key(2026), "generated", 7)
         await db.pfadd(m.repos_key(2026), "a/b", "c/d", "a/b")
-        await m.refresh_async(db, q.STREAM, q.GROUP, q.DEAD)
+        await m.refresh_async(db, q.JOBS.stream, q.JOBS.group, q.DEAD)
         await db.flushdb()
         await db.aclose()
 
@@ -36,8 +36,8 @@ def test_enqueue_recreates_group_after_wipe():
     async def run():
         db = aredis.Redis.from_url(URL)
         await db.flushdb()
-        await q.enqueue_async(db, q.job_fields("a/b", 2026))
-        groups = await db.xinfo_groups(q.STREAM)
+        await q.JOBS.add(db, q.job_fields("a/b", 2026))
+        groups = await db.xinfo_groups(q.JOBS.stream)
         await db.flushdb()
         await db.aclose()
         return groups
@@ -52,7 +52,7 @@ def test_observe_keeps_count_sum_min_max():
         await db.flushdb()
         for v in (12.5, 4, 30):
             await m.observe_async(db, "job_seconds", v)
-        await m.refresh_async(db, q.STREAM, q.GROUP, q.DEAD)
+        await m.refresh_async(db, q.JOBS.stream, q.JOBS.group, q.DEAD)
         await db.flushdb()
         await db.aclose()
 

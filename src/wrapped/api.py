@@ -61,7 +61,7 @@ class Submit(BaseModel):
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.db = aredis.Redis.from_url(s.REDIS_URL)
-    await q.ensure_group_async(app.state.db)
+    await q.JOBS.ensure_group(app.state.db)
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "homelab-wrapped"}
     if s.GITHUB_TOKEN:
         headers["Authorization"] = f"Bearer {s.GITHUB_TOKEN}"
@@ -145,7 +145,7 @@ async def _submit(body: Submit, req: Request):
     if n > s.RATE_LIMIT_PER_HOUR:
         raise HTTPException(429, "Easy there. Try again in an hour")
 
-    depth = await db.xlen(q.STREAM)
+    depth = await db.xlen(q.JOBS.stream)
     if depth >= s.MAX_QUEUE_DEPTH:
         raise HTTPException(503, "Lots of people are wrapping right now, try again soon")
 
@@ -165,7 +165,7 @@ async def _submit(body: Submit, req: Request):
     claimed = await db.set(s.status_key(repo, year), json.dumps({"status": "queued", "position": depth + 1}),
                            ex=s.JOB_TTL, nx=True)
     if claimed:
-        await q.enqueue_async(db, q.job_fields(repo, year, enqueued_at=time.time()))
+        await q.JOBS.add(db, q.job_fields(repo, year, enqueued_at=time.time()))
         await db.hincrby(m.stats_key(), "submitted", 1)
         await m.observe_async(db, "queue_depth", depth + 1)
         log.info("queued %s %s", repo, year)
@@ -266,8 +266,8 @@ async def video(owner: str, name: str, year: int, req: Request):
 async def metrics(req: Request):
     """Prometheus scrape target. Not routed publicly: the gateway only forwards /api/."""
     try:
-        await m.refresh_async(req.app.state.db, q.STREAM, q.GROUP, q.DEAD)
-        m.RENDER_QUEUE.set(await req.app.state.db.xlen(media.STREAM))
+        await m.refresh_async(req.app.state.db, q.JOBS.stream, q.JOBS.group, q.DEAD)
+        m.RENDER_QUEUE.set(await req.app.state.db.xlen(media.RENDERS.stream))
     except Exception as e:  # still serve process metrics if Dragonfly is down
         log.warning("metrics refresh failed: %s", e)
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
