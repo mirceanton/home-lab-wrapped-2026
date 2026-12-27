@@ -10,7 +10,7 @@ Run this from the repository root.
 python3 -m http.server 8080 --directory web
 ```
 
-The demos play fixture data without the API. Use `?demo=mirceanton_home-ops`, `?demo=bjw-s-labs_home-ops`, or `?demo=onedr0p_home-ops` for standard reports and `?demo=ai-sample` for the Mircea report with an AI persona and AI captions, as cached before the library existed. [Standard demo](http://localhost:8080/?demo=mirceanton_home-ops) · [AI demo](http://localhost:8080/?demo=ai-sample)
+The demos play fixture data without the API. Use `?demo=mirceanton_home-ops` for a standard report and `?demo=ai-sample` for the Mircea report with an AI persona and AI captions, as cached before the library existed. [Standard demo](http://localhost:8080/?demo=mirceanton_home-ops) · [AI demo](http://localhost:8080/?demo=ai-sample)
 
 Use the left or right side of the story, the arrow buttons, or the arrow keys to navigate. Autoplay advances every five seconds until the summary. Use the center button to pause or resume. Reduced-motion mode starts paused and skips animated transitions. Share links such as `/?repo=owner/name&year=2026&card=3` open the repository's Wrapped automatically, starting at that card. The Share button in the header shares the card on screen as `/s/owner/name/2026/3`, served by the renderer so it has a link preview. It uses the native share sheet where available and copies the link elsewhere. The summary card's "Download video" fetches `/s/owner/name/2026/wrapped.mp4`. Neither is available for `?demo=` runs. `?render=png|video` is for the renderer: it hides the controls, adds a footer, and exposes `window.__wrapped`.
 

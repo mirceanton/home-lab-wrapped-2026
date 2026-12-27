@@ -1,7 +1,7 @@
 # Wrapped JSON (schema 1)
 
 Produced by `wrapped.engine.report()`, cached by the API, consumed by the web player.
-See `fixtures/*.json` for real examples.
+See `fixtures/mirceanton_home-ops.json` for a real example.
 
 | Field | Meaning | Card |
 |---|---|---|

@@ -4,7 +4,7 @@ import pathlib
 from wrapped import enrich as llm
 from wrapped.enrich import _clean
 
-REPORT = json.loads((pathlib.Path(__file__).parents[1] / "fixtures" / "onedr0p_home-ops.json").read_text())
+REPORT = json.loads((pathlib.Path(__file__).parents[1] / "fixtures" / "mirceanton_home-ops.json").read_text())
 REPORT |= {"repo": "a/b", "top_genres": [{"name": "media", "commits": 2}, {"name": "nextcloud", "commits": 1}]}
 PLAIN = {**REPORT, "you": {**REPORT["you"], "commits": 3}}  # too few commits for a handmade persona
 

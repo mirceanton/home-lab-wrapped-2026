@@ -33,7 +33,7 @@ def test_is_bot():
 def test_is_ai():
     assert is_ai("Claude", "noreply@anthropic.com") and is_ai("Copilot", "198982749+Copilot@users.noreply.github.com")
     assert is_ai("Cursor Agent", "cursoragent@cursor.com") and is_ai("whoever", "noreply@anthropic.com")
-    assert not is_ai("Devin Buhl", "devin@example.com") and not is_ai("Claudette", "c@example.com")
+    assert not is_ai("Ada Lovelace", "ada@example.com") and not is_ai("Claudette", "c@example.com")
 
 
 def test_canonical_apps():
