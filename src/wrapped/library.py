@@ -7,6 +7,10 @@ To add a line, add it to library.json. A caption group shows when its "when" (a 
 rules()) holds, first match wins. {slots} are filled from slots(); a line whose slot is missing, or
 is a count below 2, is skipped, so no line has to deal with "1 commits".
 
+What a line is, is said and never read off its words. Most are captions; {"kind", "text"} is one the player
+gives its own spot: a "placing" (where you came, newline, out of how many) is staged under the top
+artist, an "aside" goes next to the time of the latest-night commit.
+
 A persona has a "stat" (see stats()) and two values of it: "from", where it starts to be unusual, and
 "to", where it defines the repo. Those come from 32 popular home-ops repos. The persona furthest along
 its own scale wins; its name, line and animation (web/personas/<art>.js) are picked separately.
@@ -74,6 +78,12 @@ def _ordinal(n: int) -> str:
     return f"{n}" + ("th" if n % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th"))
 
 
+def _place(r: dict) -> int | None:
+    """Where you came among the top artists. Older reports can spell you in two cases."""
+    you = (r["you"]["name"] or "").strip().lower()
+    return next((i for i, a in enumerate(r["top_artists"], 1) if you and a["name"].strip().lower() == you), None)
+
+
 def slots(r: dict) -> dict:
     totals, you, apps = r["totals"], r["you"], r.get("apps") or {}
     top = (r.get("on_repeat") or [{}])[0]
@@ -82,10 +92,11 @@ def slots(r: dict) -> dict:
     latest = (r.get("night_owl") or {}).get("latest") or {}
     generated = dt.date.fromisoformat(r["generated_at"][:10])
     days = generated.timetuple().tm_yday if generated.year == r["year"] else 365
-    place = next((i for i, a in enumerate(r["top_artists"], 1) if a["name"] == you["name"]), None)
+    place = _place(r)
     subject = latest.get("subject") or ""
     return {
         "commits": totals["commits"], "yours": you["commits"], "authors": totals["authors"],
+        "bot_share": totals["bot_share"],
         "per_day": round(you["commits"] / days), "place": _ordinal(place) if place else None,
         "app": top.get("app"), "app_commits": top.get("commits"),
         "dep": dep.get("name"), "dep_updates": dep.get("updates"),
@@ -118,6 +129,7 @@ def rules(r: dict) -> dict[str, bool]:
         "more_killed_than_kept": bool(apps) and apps["removed"] > apps["end"],
         "grew_by_10": bool(apps) and apps["end"] - apps["start"] >= 10,
         "nothing_removed": bool(apps) and apps["removed"] == 0,
+        "some_removed": bool(apps) and apps["removed"] > 0,
         "latest_after_3": "03:00" <= ((night.get("latest") or {}).get("time") or "") < "05:00",
         "hardly_any_nights": (night.get("pct") or 0) <= 1,
         "peak_in_office_hours": peak.get("day") in WEEKDAYS and 9 <= peak["hour"] < 18,
@@ -183,21 +195,39 @@ def _fill(line: str, values: dict) -> str | None:
     return text if len(text) <= MAX_LINE else None
 
 
-def lines(report: dict) -> dict[str, str]:
-    """One caption per card. A card nothing fits is left out and the player uses its plain default."""
+def captions(report: dict) -> dict[str, dict]:
+    """One {text, kind} per card. A card nothing fits is left out and goes without."""
     values, holds, out = slots(report), rules(report), {}
     for card, groups in LIBRARY["captions"].items():
         for group in groups:
             if not holds[group["when"]]:
                 continue
             options = LIBRARY["apps"][values["app"]] if group["when"] == "top_app_known" else group["lines"]
-            fitting = [text for line in options if (text := _fill(line, values))]
+            options = [o if isinstance(o, dict) else {"kind": "caption", "text": o} for o in options]
+            fitting = [o | {"text": text} for o in options if (text := _fill(o["text"], values))]
             if fitting:
                 out[card] = fitting[_index(report, card, len(fitting))]
                 break
     return out
 
 
-def write(report: dict) -> dict:
-    """The report's "copy" block."""
-    return {"persona": persona(report), "lines": lines(report), "genres": genres(report)}
+def lines(report: dict) -> dict[str, str]:
+    return {card: line["text"] for card, line in captions(report).items()}
+
+
+def settle_persona(report: dict, ai: dict | None) -> dict:
+    """The handmade persona, unless nothing stood out and a live one was written for this repo."""
+    handmade, live = persona(report), (ai or {}).get("persona")
+    if not (live and handmade.get("fallback")):
+        return handmade
+    # "fallback" stays: a player from before "live" existed needs it to go and look in the ai block
+    out = {"name": live["name"], "why": live["why"], "live": True, "fallback": True}
+    return out | ({"art": "owl"} if "night owl" in live["name"].lower() else {})
+
+
+def write(report: dict, ai: dict | None = None) -> dict:
+    """The report's "copy" block: everything the cards say, with what enrich() found filled in."""
+    return {"persona": settle_persona(report, ai),
+            "lines": lines(report),
+            "kinds": {card: line["kind"] for card, line in captions(report).items() if line["kind"] != "caption"},
+            "genres": {**((ai or {}).get("genres") or {}), **genres(report)}}

@@ -96,11 +96,12 @@
     "total": [
       {"when": "mostly_bots", "lines": ["Well, “you” is doing a lot of work here…", "“We” did this. Mostly not you.", "Your keyboard was involved in {yours} of them"]},
       {"when": "hardly_any_bots", "lines": ["All by hand. Renovate is free, you know.", "{commits} commits and nobody to blame but you", "Artisanal, small-batch YAML"]},
-      {"when": "over_3000_yours", "lines": ["That's {per_day} a day. Every day.", "Your Git host would like a word", "Squash merging exists"]}
+      {"when": "over_3000_yours", "lines": ["That's {per_day} a day. Every day.", "Your Git host would like a word", "Squash merging exists"]},
+      {"when": "always", "lines": ["{bot_share}% came from bots."]}
     ],
     "top_artist": [
-      {"when": "bot_first", "lines": ["You came {place}. Out of {authors}. 🏆", "Forget AI, you got beaten by a cron job", "Your top artist doesn't have hands"]},
-      {"when": "ai_first", "lines": ["You came {place}. Out of {authors}. 🏆", "Your top artist doesn't have hands"]},
+      {"when": "bot_first", "lines": [{"kind": "placing", "text": "You came {place}…\nOut of {authors}."}, "Forget AI, you got beaten by a cron job", "Your top artist doesn't have hands"]},
+      {"when": "ai_first", "lines": [{"kind": "placing", "text": "You came {place}…\nOut of {authors}."}, "Your top artist doesn't have hands"]},
       {"when": "you_alone_beat_the_bots", "lines": ["You beat the bots. Took all year.", "Headliner, roadie and only fan", "No features on this album"]},
       {"when": "you_alone", "lines": ["Headliner, roadie and only fan", "No features on this album"]},
       {"when": "you_beat_the_bots", "lines": ["You beat the bots. Took all year."]}
@@ -120,11 +121,13 @@
     "apps": [
       {"when": "more_killed_than_kept", "lines": ["Rest in /dev/null 🙏", "Your cluster has a higher turnover than a call centre", "{removed} apps walked in. They did not walk out."]},
       {"when": "grew_by_10", "lines": ["{running} apps for one household", "You said “just one more” {new} times", "The RAM was free, so you used it"]},
-      {"when": "nothing_removed", "lines": ["Zero deletions. That's a hoarder with GitOps.", "Nobody gets uninstalled here", "Every app stays. Even that one."]}
+      {"when": "nothing_removed", "lines": ["Zero deletions. That's a hoarder with GitOps.", "Nobody gets uninstalled here", "Every app stays. Even that one."]},
+      {"when": "some_removed", "lines": ["Rest in /dev/null 🙏"]}
     ],
     "night_owl": [
-      {"when": "latest_after_3", "lines": ["← late, or early?", "“{subject}” could have waited", "Nothing good gets merged at {time}"]},
-      {"when": "hardly_any_nights", "lines": ["You sleep?? In this hobby???", "In bed by midnight... Show-off.", "Your cluster has a curfew"]}
+      {"when": "latest_after_3", "lines": [{"kind": "aside", "text": "← late, or early?"}, "“{subject}” could have waited", "Nothing good gets merged at {time}"]},
+      {"when": "hardly_any_nights", "lines": ["You sleep?? In this hobby???", "In bed by midnight... Show-off.", "Your cluster has a curfew"]},
+      {"when": "always", "lines": [{"kind": "aside", "text": "← late, or early?"}]}
     ],
     "peak": [
       {"when": "peak_in_office_hours", "lines": ["{day}, {hour}:00. Weren't you in a meeting?", "Peak productivity, wrong repo", "Billed to whom, exactly?"]},

@@ -265,7 +265,7 @@ def persona_art(report: dict, db) -> dict | None:
     persona = ai.get("persona") or {}
     if not persona.get("name"):
         return None
-    names = {**(ai.get("genres") or {}), **((report.get("copy") or {}).get("genres") or {})}
+    names = (report.get("copy") or {}).get("genres") or {}
     facts = {"persona": {"name": persona.get("name"), "why": persona.get("why")},
              "top_genres": [names.get(g.get("name"), g.get("name")) for g in report.get("top_genres", [])[:3]],
              "bot_share_pct": (report.get("totals") or {}).get("bot_share"),

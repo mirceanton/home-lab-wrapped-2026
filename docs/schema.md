@@ -34,13 +34,16 @@ Nullable: `apps`, `habits.top_message`, `you.name`, `night_owl.latest`, `peak`, 
 Added by the worker (and the CLI) after the stats, from the handmade library in `src/wrapped/library.json`.
 Each slot has a few options; the repo and year decide which one shows, so a re-run says the same thing.
 The words are ours but the names in them come from the repo, so render as text only here too.
-Reports cached before the library existed don't have it, and have a `personality {name, why}` instead.
+Everything is settled here: the player draws what it says and decides nothing. `web/legacy.js` brings reports
+cached before `copy.kinds` (and before `copy`, when there was a `personality {name, why}` instead) into this shape.
 
 | Field | Meaning |
 |---|---|
-| `copy.persona {id, name, why, art}` | the listening personality that fits best. `art` is its animation: `owl`, or a scene in `web/personas/`; missing on the fallback. `fallback: true` when nothing stood out, and then `ai.persona` wins if there is one |
+| `copy.persona {id, name, why, art}` | the listening personality that fits best. `art` is its animation: `owl`, or a scene in `web/personas/`; missing on the fallback. `fallback: true` when nothing stood out |
+| `copy.persona.live` | `true` when that fallback was replaced by `ai.persona`, name and why included (no `id`). Its emblem is `ai.persona.art`, which can arrive later |
 | `copy.lines.{total, top_artist, genres, on_repeat, bot_favourite, apps, night_owl, peak, summary}` | one caption per card, each ≤ 140 chars; missing when no line fits the numbers. Backticks mark code |
-| `copy.genres {raw: friendly}` | genre names for `top_genres[].name`; missing for namespaces the library doesn't know |
+| `copy.kinds.{card}` | what a line is, when it isn't a plain caption. `placing` (`top_artist`): where you came and out of how many, separated by a newline and staged one after the other. `aside` (`night_owl`): goes next to the time of the latest commit. Never look at the words for this |
+| `copy.genres {raw: friendly}` | genre names for `top_genres[].name`: the library's, then `ai.genres`. Missing when neither has one |
 
 ## Optional `ai` block
 
@@ -54,5 +57,5 @@ the deterministic fields when a key is missing.
 | `ai.persona.art {palette, shapes, motion}` | emblem recipe from `LLM_ART_MODEL`, validated by `enrich.clean_art`, drawn by `web/art.js` |
 | `art_status` | `pending` while the worker is still generating the art, then `done` or `failed`; absent when art is off |
 | `art_model` | Model that drew the persona art (`LLM_ART_MODEL`); absent when art is off |
-| `ai.genres {raw: friendly}` | genre names for the namespaces missing from `copy.genres` |
+| `ai.genres {raw: friendly}` | genre names for the namespaces the library doesn't know; already in `copy.genres` |
 | `ai.lines` | captions; only in reports cached before `copy` existed |

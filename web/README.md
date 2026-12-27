@@ -42,11 +42,11 @@ The [Git logo](https://git-scm.com/community/logos) is by Jason Long and is lice
 
 ### Card copy
 
-- `copy` holds the captions (`copy.lines`) and genre names (`copy.genres`) picked from the handmade library in `src/wrapped/library.json`. Add or change lines there, not in the player.
-- `ai` fills what the library can't: `ai.persona` is the listening personality of a repo where no handmade one stands out, and `ai.genres` names the namespaces the library doesn't know. The raw namespace always shows underneath.
-- Two captions have their own spot on the card. `You came 2nd. Out of 2. 🏆` becomes the staged two-line placing under a bot top artist, and `← late, or early?` sits next to the time of the latest-night commit.
-- `copy.persona` is the listening personality, with the `art` that goes with it: `owl` is the owl from the Short, anything else is a scene in `personas/`. Each scene is one module with a drawing and a GSAP timeline ([how to write one](personas/kit.js)). To add one, put its name in a persona's `art` in `library.json`. Reduced motion and link previews show the scene's last frame. A live persona gets a live emblem, or one of the fixed ones in `art.js`.
-- The player renders all of it as plain text, capped at 140 characters each. Missing, empty, or non-string values fall back to the standard card content.
+- `copy` holds the captions (`copy.lines`) and genre names (`copy.genres`) picked from the handmade library in `src/wrapped/library.json`, with the gaps filled by the LLM. Add or change lines there, not in the player. The raw namespace always shows under its name.
+- `copy.kinds` says which lines are more than a caption: a `placing` ("You came 2nd… / Out of 2.") is staged in two lines with a trophy under a bot top artist, and an `aside` ("← late, or early?") sits next to the time of the latest-night commit. Rewording a line in the library never changes where it goes.
+- `legacy.js` turns the copy of reports cached before `copy.kinds` into the current shape, so `cards.js` only knows one.
+- `copy.persona` is the listening personality, with the `art` that goes with it: `owl` is the owl from the Short, anything else is a scene in `personas/`. Each scene is one module with a drawing and a GSAP timeline ([how to write one](personas/kit.js)). To add one, put its name in a persona's `art` in `library.json`. Reduced motion and link previews show the scene's last frame. A live persona (`copy.persona.live`) gets the emblem in `ai.persona.art`, or one of the fixed ones in `art.js`.
+- The player renders all of it as plain text, capped at 140 characters each. A card whose line is missing, empty, or not a string goes without.
 
 ## Container
 

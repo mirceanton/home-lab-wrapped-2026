@@ -1,4 +1,5 @@
 import { fallbackArt, renderArt } from "./art.js";
+import { settledCopy } from "./legacy.js";
 import { reserve } from "./personas.js";
 import { summaryCard } from "./summary.js";
 
@@ -26,11 +27,6 @@ const count = (value) => numbers.format(value);
 const countOf = (value, word) => `${count(value)} ${word}${value === 1 ? "" : "s"}`;
 const validHour = (value) => Number.isInteger(value) && value >= 0 && value < 24;
 const time = (hour) => `${String(hour).padStart(2, "0")}:00`;
-const ordinal = (n) => {
-  const tens = n % 100;
-  const suffix = tens >= 11 && tens <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
-  return `${n}${suffix}`;
-};
 
 function ranked(value, nameKey, numberKey, limit) {
   if (!Array.isArray(value)) return [];
@@ -102,20 +98,21 @@ function chart(data, labels, ticks, highlight) {
   return figure;
 }
 
-function appSamples(items, title) {
+function appSamples(items, title, skipped = false) {
   if (!Array.isArray(items)) return null;
   const names = items.map(label).filter(Boolean).slice(0, 3);
   if (!names.length) return null;
   const line = element("p", "samples");
   line.append(element("strong", "", title), document.createTextNode(" · "),
-    element("span", title === "Skipped" ? "skipped-names" : "", names.join(", ")));
+    element("span", skipped ? "skipped-names" : "", names.join(", ")));
   return line;
 }
 
 export function buildCards(report, identity) {
   const { repo, year } = identity;
-  // copy: picked from the handmade library. ai: what the library had no answer for. Both are plain text.
-  const { totals, you, apps, peak, personality, ai, copy: library } = report;
+  const { totals, you, apps, peak } = report;
+  // Every line, name and persona, already settled by library.py. All of it is plain text.
+  const { persona, lines, kinds, genres: genreNames } = settledCopy(report);
   const cards = [];
   const add = (theme, name, ...content) => {
     const node = element("article", `card ${theme}`);
@@ -128,11 +125,8 @@ export function buildCards(report, identity) {
     text.split("`").forEach((part, index) => part && node.append(index % 2 ? element("code", "", part) : part));
     return node;
   };
-  const line = (card) => aiText(library?.lines?.[card] ?? ai?.lines?.[card]);
-  const caption = (card, fallback = "") => {
-    const text = line(card) || fallback;
-    return text && copy(text);
-  };
+  const line = (card) => aiText(lines?.[card]);
+  const caption = (card) => line(card) && copy(line(card));
 
   const intro = element("h2", "", "Your");
   intro.append(element("span", "title-year", year), document.createTextNode("Homelab Wrapped"));
@@ -158,9 +152,7 @@ export function buildCards(report, identity) {
     add("commits", "Total plays",
       eyebrow("Total plays"),
       statTitle(count(totals.commits), totals.commits === 1 ? "commit" : "commits"),
-      caption("total", !percent(totals.bot_share) ? ""
-        : totals.bot_share >= 50 ? "Well, “you” is doing a lot of work here…"
-        : `${totals.bot_share}% came from bots.`),
+      caption("total"),
       percent(totals.bot_share) && breakdown);
   }
 
@@ -181,35 +173,30 @@ export function buildCards(report, identity) {
       if (share === 69) shareLine.append(element("span", "nice", "(nice)"));
       shareLine.append(element("span", "eyebrow", "of all commits"));
     }
-    // When a bot headlines, say where you placed, then how many were in the race.
-    const you = label(report.you?.name).toLocaleLowerCase();
-    const place = you ? report.top_artists.findIndex((a) => label(a?.name).toLocaleLowerCase() === you) + 1 : 0;
+    // A placing is staged: where you came, then how many were in the race.
     let placing = null;
-    if (isBot && place > 1 && positive(totals?.authors)) {
+    if (kinds.top_artist === "placing") {
+      const [rank, race = ""] = line("top_artist").split("\n");
       placing = element("p", "copy placing");
-      const field = element("span", "placing-field", `Out of ${count(totals.authors)}. `);
+      const field = element("span", "placing-field", `${race} `);
       field.append(element("span", "trophy", "🏆"));
-      placing.append(element("span", "placing-rank", `You came ${ordinal(place)}…`), field);
+      placing.append(element("span", "placing-rank", rank), field);
     }
     add("artist", "Top artist",
       eyebrow("Your top artist"),
       heading,
       element("p", "eyebrow badge", `${countOf(topArtist.value, "commit")}${isBot && !suffix ? " · Bot" : ""}`),
       shareLine,
-      // The library's "You came 2nd. Out of 2." is this block; its other lines replace it.
-      (/^You came /.test(line("top_artist") || "You came ") && placing) || caption("top_artist", isBot ? "A bot headlined your own repo. You get backstage passes." : ""),
+      placing || caption("top_artist"),
       artists.length > 1 && trackList(artists, "commit", true));
   }
 
   const genres = ranked(report.top_genres, "name", "commits", 5);
-  for (const names of [ai?.genres, library?.genres]) {
-    if (!names || typeof names !== "object" || Array.isArray(names)) continue;
-    for (const genre of genres) {
-      if (Object.hasOwn(names, genre.name)) genre.friendly = aiText(names[genre.name]);
-    }
+  for (const genre of genres) {
+    if (Object.hasOwn(genreNames ?? {}, genre.name)) genre.friendly = aiText(genreNames[genre.name]);
   }
   if (genres.length) {
-    add("genres", "Top genres", eyebrow(aiText(library?.lines?.genres) || "By your own commits"),
+    add("genres", "Top genres", eyebrow(line("genres")),
       element("h2", "", "Top genres"),
       trackList(genres, "commit", true));
   }
@@ -220,17 +207,15 @@ export function buildCards(report, identity) {
     const gone = new Set((Array.isArray(apps?.removed_sample) ? apps.removed_sample : [])
       .map((app) => label(app).toLocaleLowerCase()).filter(Boolean));
     const list = trackList(repeat, "commit");
-    let deleted = 0;
     [...list.children].forEach((row, index) => {
       if (!gone.has(repeat[index].name.toLocaleLowerCase())) return;
-      deleted += 1;
       row.classList.add("deleted");
       const strike = element("span", "strike");
       strike.setAttribute("aria-hidden", "true");
       row.append(strike, element("span", "stamp", "Deleted"));
     });
     add("repeat", "On repeat", eyebrow("The apps you touched most"), element("h2", "", "On repeat"),
-      caption("on_repeat", deleted ? "Fixed it… until there was nothing left to fix." : ""),
+      caption("on_repeat"),
       list);
   }
 
@@ -264,10 +249,10 @@ export function buildCards(report, identity) {
     }
     add("apps", "New releases and skipped tracks", eyebrow("The app lineup"),
       element("h2", "", apps.rebuilt ? "You rebuilt everything" : "New releases & skipped tracks"),
-      caption("apps", positive(apps.removed) ? "Rest in /dev/null 🙏" : ""),
+      caption("apps"),
       stats.childElementCount > 0 && stats,
       appSamples(apps.new_sample, apps.rebuilt ? "New or rebuilt" : "New"),
-      appSamples(apps.removed_sample, "Skipped"));
+      appSamples(apps.removed_sample, "Skipped", true));
   }
 
   const night = report.night_owl;
@@ -275,9 +260,8 @@ export function buildCards(report, identity) {
     const latest = night.latest;
     const when = [label(latest?.time), label(latest?.date)].filter(Boolean).join(" · ");
     const subject = label(latest?.subject);
-    // "← late, or early?" points at the time of the commit, so it goes next to it.
-    const said = line("night_owl") || "← late, or early?";
-    const aside = said.startsWith("←") ? said : "";
+    // An aside comments on the time of the commit, so it goes next to it.
+    const aside = kinds.night_owl === "aside" ? line("night_owl") : "";
     const terminal = element("div", "terminal");
     terminal.append(eyebrow("Latest-night commit"));
     if (when) {
@@ -288,7 +272,7 @@ export function buildCards(report, identity) {
     if (subject) terminal.append(element("p", "", subject));
     add("night", "Night owl", eyebrow("Night owl"),
       statTitle(count(night.commits), night.commits === 1 ? "late-night commit" : "late-night commits"),
-      copy(!aside ? said : percent(night.pct) ? `${night.pct}% landed between midnight and 5 AM.` : "Between midnight and 5 AM."),
+      copy(!aside && line("night_owl") ? line("night_owl") : percent(night.pct) ? `${night.pct}% landed between midnight and 5 AM.` : "Between midnight and 5 AM."),
       (when || subject) && terminal);
   }
 
@@ -322,17 +306,14 @@ export function buildCards(report, identity) {
         monthChart, "Commits by month"));
   }
 
-  // The library's persona, unless nothing stood out and a live one was written for this repo.
-  const handmade = library?.persona?.name && !(library.persona.fallback && ai?.persona?.name) ? library.persona : null;
-  const persona = handmade || (ai?.persona?.name ? ai.persona : personality);
   const personalityName = totals?.commits === 0 ? "" : aiText(persona?.name);
   if (personalityName) {
     const why = aiText(persona.why);
     const art = element("div", "personality-art");
     art.setAttribute("aria-hidden", "true");
-    if (handmade) reserve(art, handmade.art, report);
-    art.append((!handmade && renderArt(persona.art))
-      || ((handmade?.art === "owl" || /night owl/i.test(personalityName)) && owl())
+    reserve(art, persona.art, report);
+    art.append((persona.live && renderArt(report.ai?.persona?.art)) // made after the report, see replaceArt()
+      || (persona.art === "owl" && owl())
       || renderArt(fallbackArt(personalityName)));
     add("personality", "Listening personality", art, eyebrow("Your listening personality"),
       element("h2", titleClass(personalityName), personalityName),

@@ -102,9 +102,9 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
         m.PHASE.labels(phase="stats").observe(time.monotonic() - t1)
         record.progress("writing")
         t2 = time.monotonic()
-        result["copy"] = library.write(result)
         llm.note_misses(result, db)
         ai = llm.enrich(result, db)
+        result["copy"] = library.write(result, ai)
         m.PHASE.labels(phase="captions").observe(time.monotonic() - t2)
         if ai:
             result["ai"] = ai

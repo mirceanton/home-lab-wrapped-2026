@@ -327,7 +327,7 @@ const CARDS = {
     m.tl.from(cells, { y: 120, opacity: 0, duration: 0.55, stagger: 0.12, ease: "power4.out", clearProps: "transform,opacity" }, 0.5);
     node.querySelectorAll(".app-grid dd").forEach((n, i) => m.count(n, 0.55 + i * 0.12, 1));
     m.rise(kids(node, ".copy, .samples").map(maskBlock), 0.9, 0.12);
-    const skipped = [...node.querySelectorAll(".samples")].find((p) => p.textContent.startsWith("Skipped"));
+    const skipped = node.querySelector(".skipped-names")?.closest(".samples");
     if (skipped) {
       m.tl.to(skipped, { opacity: 0.55, duration: 0.3 }, 1.95);
       m.tl.fromTo(node, { x: 0 }, { x: 10, duration: 0.05, yoyo: true, repeat: 3, ease: "none", clearProps: "transform" }, 2);

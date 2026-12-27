@@ -280,6 +280,9 @@
       "peak": "Monday at 23:00 is change window. Unofficially.",
       "summary": "Same time next year. Different apps."
     },
+    "kinds": {
+      "night_owl": "aside"
+    },
     "genres": {
       "ai": "Prompt-core",
       "downloads": "Arr-n-B",
