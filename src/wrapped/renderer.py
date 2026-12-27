@@ -13,7 +13,6 @@ import base64
 import html
 import logging
 import os
-import re
 import shutil
 import signal
 import tempfile
@@ -36,7 +35,6 @@ VIEWPORT = {"width": 540, "height": 960}  # 9:16 so the player takes its phone l
 OG_SIZE = media.OG_SIZE
 CARD_SECONDS = 5  # keep in step with CARD_DURATION in web/app.js
 CDN = "https://cdnjs.cloudflare.com/"  # GSAP: the motion, and the last frame of a persona scene
-FALLBACK_BG = "#17092b"
 FPS = 30
 END_HOLD = 3  # seconds the last card holds before the video ends
 VIDEO_SIZE = (1080, 1920)
@@ -110,15 +108,17 @@ class Renderer:
             if card >= await page.evaluate("window.__wrapped.count"):
                 raise IndexError(card)
             await page.evaluate("document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 400)))")
-            bg = await page.evaluate(
-                "getComputedStyle(document.getElementById('player')).getPropertyValue('--bg').trim()")
+            colors = await page.evaluate("""() => {
+              const style = getComputedStyle(document.getElementById("player"));
+              return { background: style.background, color: style.color, "--accent": style.getPropertyValue("--accent") };
+            }""")
             story = await page.locator("#player").screenshot(type="png")
         finally:
             await ctx.close()
-        return await self.preview(repo, year, story, bg if re.fullmatch(r"#[0-9a-fA-F]{3,8}", bg or "") else FALLBACK_BG)
+        return await self.preview(repo, year, story, colors)
 
-    async def preview(self, repo: str, year: int, story: bytes, bg: str) -> bytes:
-        """The story PNG next to a title, on the card's own colour: link previews are landscape."""
+    async def preview(self, repo: str, year: int, story: bytes, colors: dict[str, str]) -> bytes:
+        """The story PNG next to a title, in the card's own colours: link previews are landscape."""
         art = base64.b64encode(story).decode()
         font = lambda family, weight, file: (  # noqa: E731
             f'@font-face {{ font-family: "{family}"; font-weight: {weight}; src: url("{s.WEB_URL}/assets/fonts/{file}"); }}')
@@ -127,13 +127,13 @@ class Renderer:
           {font("JetBrains Mono", 700, "JetBrainsMono-Bold.ttf")}
           body {{ margin: 0; width: 1200px; height: 630px; box-sizing: border-box; overflow: hidden;
                  display: flex; align-items: center; gap: 72px; padding: 0 88px;
-                 background: {bg}; color: #fffafc; font-family: "Inter Display", system-ui, sans-serif; }}
+                 background: #17092b; color: #fffafc; --accent: #d4ff3a; font-family: "Inter Display", system-ui, sans-serif; }}
           img {{ height: 510px; border-radius: 26px; box-shadow: 0 18px 60px #0008; }}
           p {{ margin: 0; }}
-          .eyebrow {{ font: 700 28px "JetBrains Mono", monospace; color: #d4ff3a; letter-spacing: .04em; }}
+          .eyebrow {{ font: 700 28px "JetBrains Mono", monospace; color: var(--accent); letter-spacing: .04em; }}
           h1 {{ margin: 18px 0 30px; font: 900 96px/.92 "Inter Display", system-ui, sans-serif; letter-spacing: -.045em; }}
           .repo {{ font: 700 34px "JetBrains Mono", monospace; overflow-wrap: anywhere; }}
-          .tag {{ margin-top: 40px; font: 700 28px "JetBrains Mono", monospace; color: #d4ff3a; }}
+          .tag {{ margin-top: 40px; font: 700 28px "JetBrains Mono", monospace; color: var(--accent); }}
         </style>
         <img src="data:image/png;base64,{art}" alt="">
         <div><p class="eyebrow">HOMELAB WRAPPED</p><h1>{html.escape(str(year))}</h1>
@@ -144,6 +144,10 @@ class Renderer:
             url = f"{s.WEB_URL}/preview"  # not a real page: ours, on the same origin as the fonts
             await page.route(url, lambda route: route.fulfill(body=page_html, content_type="text/html"))
             await page.goto(url, wait_until="load")
+            # Set as style properties, not pasted into the page: a value can't be anything but its own colour.
+            await page.evaluate("""(colors) => {
+              for (const [name, value] of Object.entries(colors)) document.body.style.setProperty(name, value);
+            }""", colors)
             await page.evaluate("""Promise.all([
               document.fonts.load('900 96px "Inter Display"'), document.fonts.load('700 28px "JetBrains Mono"'),
             ]).then(() => document.fonts.ready)""")

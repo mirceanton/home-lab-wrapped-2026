@@ -107,6 +107,8 @@ def run(web, browser, monkeypatch):
             async def look_and_close():
                 for page in ctx.pages:
                     self.seen.append(await page.evaluate("""() => ({
+                      colors: ((style) => [style.backgroundImage, style.color])(
+                        getComputedStyle(document.getElementById("player") ?? document.body)),
                       gsap: Boolean(window.gsap),
                       theme: document.getElementById("player")?.dataset.theme,
                       art: [...document.querySelectorAll(".personality-art > *")].map((node) => node.getAttribute("class")),
@@ -147,6 +149,19 @@ def test_preview_shows_the_last_frame_of_a_persona_scene(run, gsap):
     assert card["art"] == ["persona-scene"]  # the scene, and no emblem next to it
     [(duration, progress)] = card["scenes"]
     assert duration > 1 and progress == 1
+
+
+@pytest.mark.parametrize("card", [2, 6])  # a linear gradient with dark text, a radial one with light text
+def test_preview_wears_the_colours_of_its_card(run, card):
+    _, (player, preview) = run(lambda r: r.og(REPO, YEAR, card, REPORT), None)
+    assert "gradient(" in player["colors"][0]
+    assert preview["colors"] == player["colors"]
+
+
+def test_a_colour_can_only_be_a_colour(run):
+    hostile = {"background": "red } </style><script>document.title = 1</script>", "color": "url(x)"}
+    png, [page] = run(lambda r: r.preview(REPO, YEAR, b"", hostile), None)
+    assert size(png) == (1200, 630) and page["colors"] == ["none", "rgb(255, 250, 252)"]
 
 
 def test_no_such_card(run):
