@@ -7,7 +7,7 @@ import pytest
 
 from wrapped import library
 
-FIXTURE = pathlib.Path(__file__).parents[1] / "fixtures" / "onedr0p_home-ops.json"
+FIXTURE = pathlib.Path(__file__).parents[1] / "web" / "demo" / "mirceanton_home-ops.json"
 
 
 @pytest.fixture

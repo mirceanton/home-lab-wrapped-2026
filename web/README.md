@@ -10,7 +10,7 @@ Run this from the repository root.
 python3 -m http.server 8080 --directory web
 ```
 
-The demos play fixture data without the API. Use `?demo=mirceanton_home-ops`, `?demo=bjw-s-labs_home-ops`, or `?demo=onedr0p_home-ops` for standard reports and `?demo=ai-sample` for the Mircea report with an AI persona and AI captions, as cached before the library existed. [Standard demo](http://localhost:8080/?demo=mirceanton_home-ops) · [AI demo](http://localhost:8080/?demo=ai-sample)
+The demos play the reports in `demo/` without the API. Use `?demo=mirceanton_home-ops` for a standard report and `?demo=ai-sample` for the Mircea report with an AI persona and AI captions, as cached before the library existed. [Standard demo](http://localhost:8080/?demo=mirceanton_home-ops) · [AI demo](http://localhost:8080/?demo=ai-sample)
 
 Use the left or right side of the story, the arrow buttons, or the arrow keys to navigate. Autoplay advances every five seconds until the summary. Use the center button to pause or resume. Reduced-motion mode starts paused and skips animated transitions. Share links such as `/?repo=owner/name&year=2026&card=3` open the repository's Wrapped automatically, starting at that card. The Share button in the header shares the card on screen as `/s/owner/name/2026/3`, served by the renderer so it has a link preview. It uses the native share sheet where available and copies the link elsewhere. The summary card's "Download video" fetches `/s/owner/name/2026/wrapped.mp4`. Neither is available for `?demo=` runs. `?render=png|video` is for the renderer: it hides the controls, adds a footer, and exposes `window.__wrapped`.
 
@@ -29,8 +29,9 @@ The [Git logo](https://git-scm.com/community/logos) is by Jason Long and is lice
 ### Card copy
 
 - `copy` holds the captions (`copy.lines`) and genre names (`copy.genres`) picked from the handmade library in `src/wrapped/library.json`. Add or change lines there, not in the player.
-- `ai` fills what the library can't: `ai.persona.name` and `ai.persona.why` can replace the listening personality copy, and `ai.genres` names the namespaces the library doesn't know. The raw namespace always shows underneath.
-- Two captions have their own spot on the card. `You came 2nd. Out of 2. 🏆` becomes the staged two-line placing under a bot top artist, and `← late, or early?` sits next to the time of the latest-night commit. A Night Owl SRE without AI art gets the owl from the Short.
+- `ai` fills what the library can't: `ai.persona` is the listening personality of a repo where no handmade one stands out, and `ai.genres` names the namespaces the library doesn't know. The raw namespace always shows underneath.
+- Two captions have their own spot on the card. `You came 2nd. Out of 2. 🏆` becomes the staged two-line placing under a bot top artist, and `← late, or early?` sits next to the time of the latest-night commit.
+- `copy.persona` is the listening personality, with the `art` that goes with it: `owl` is the owl from the Short, anything else is a scene in `personas/`. Each scene is one module with a drawing and a GSAP timeline ([how to write one](personas/kit.js)). To add one, put its name in a persona's `art` in `library.json`. Reduced motion and link previews show the scene's last frame. A live persona gets a live emblem, or one of the fixed ones in `art.js`.
 - The player renders all of it as plain text, capped at 140 characters each. Missing, empty, or non-string values fall back to the standard card content.
 
 ## Container

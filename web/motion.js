@@ -1,4 +1,4 @@
-// Per-card choreography, ported from the 2026 Short (docs/short-reference/index.html).
+// Per-card choreography, ported from the 2026 Short.
 // Shared vocabulary: masked line rises, back-out pops, count-ups, fly-ins, drifting shapes,
 // and a different wipe for every card. Each card mixes a few of these with its own timing and
 // one signature moment, so no two cards move the same way.
@@ -86,7 +86,8 @@ export function transition(gsap, player, theme) {
   clearWipe(player);
   ghost = player.cloneNode(true);
   ghost.removeAttribute("id");
-  ghost.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
+  // A persona scene needs its ids for clipping. It is redrawn when its card returns, so none are used twice.
+  ghost.querySelectorAll("[id]").forEach((node) => node.closest(".persona-scene") || node.removeAttribute("id"));
   ghost.setAttribute("aria-hidden", "true");
   ghost.inert = true;
   ghost.classList.add("ghost");
@@ -400,13 +401,15 @@ const CARDS = {
   // The persona's emblem drops/pops/spins in, then its parts keep moving.
   personality(m, node, [a, b, c]) {
     if (node.querySelector(".owl")) return nightOwl(m, node, [a, b, c]);
+    const scene = node.querySelector(".persona-scene"); // plays on its own timeline, see personas.js
     shapeIn(m.tl, a, "pop", 0);
     shapeIn(m.tl, b, "pop", 0.1);
     shapeIn(m.tl, c, "flyRight", 0.1);
     animateArt(m.gsap, m.tl, node.querySelector(".persona-art"), 0);
-    m.rise(blocks(node).slice(0, 1), 0.15);
-    m.rise(maskWords(node.querySelector("h2")), 0.2, 0.1, 0.7);
-    m.rise(blocks(node).slice(1), 0.8, 0.12);
+    m.rise(blocks(node).slice(0, 1), scene ? 0.4 : 0.15);
+    m.rise(maskWords(node.querySelector("h2")), scene ? 0.5 : 0.2, 0.1, 0.7);
+    m.rise(blocks(node).slice(1), scene ? 0.9 : 0.8, 0.12);
+    if (scene) return; // enough going on
     m.drift(a, 0.6, { x: 60, y: -40 }, 2.6);
     m.drift(b, 0.6, { x: -50, y: -40 }, 2.6);
     m.drift(c, 0.9, { x: -90 }, 2.3);

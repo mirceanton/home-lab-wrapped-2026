@@ -112,7 +112,7 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
         m.PHASE.labels(phase="captions").observe(time.monotonic() - t2)
         if ai:
             result["ai"] = ai
-        want_art = bool(llm.API_KEY and llm.ART_MODEL)
+        want_art = bool(llm.API_KEY and llm.ART_MODEL and (ai or {}).get("persona"))
         if want_art:
             result["art_status"] = "pending"  # the player polls until this settles
             result["art_model"] = llm.ART_MODEL

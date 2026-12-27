@@ -1,4 +1,5 @@
 import { fallbackArt, renderArt } from "./art.js";
+import { reserve } from "./personas.js";
 import { summaryCard } from "./summary.js";
 
 const numbers = new Intl.NumberFormat("en-US");
@@ -321,13 +322,17 @@ export function buildCards(report, identity) {
         monthChart, "Commits by month"));
   }
 
-  const personalityName = totals?.commits === 0 ? "" : (aiText(ai?.persona?.name) || label(personality?.name));
+  // The library's persona, unless nothing stood out and a live one was written for this repo.
+  const handmade = library?.persona?.name && !(library.persona.fallback && ai?.persona?.name) ? library.persona : null;
+  const persona = handmade || (ai?.persona?.name ? ai.persona : personality);
+  const personalityName = totals?.commits === 0 ? "" : aiText(persona?.name);
   if (personalityName) {
-    const why = aiText(ai?.persona?.why) || label(personality?.why);
+    const why = aiText(persona.why);
     const art = element("div", "personality-art");
     art.setAttribute("aria-hidden", "true");
-    art.append(renderArt(ai?.persona?.art)
-      || (/night owl/i.test(personalityName) && owl())
+    if (handmade) reserve(art, handmade.art, report);
+    art.append((!handmade && renderArt(persona.art))
+      || ((handmade?.art === "owl" || /night owl/i.test(personalityName)) && owl())
       || renderArt(fallbackArt(personalityName)));
     add("personality", "Listening personality", art, eyebrow("Your listening personality"),
       element("h2", titleClass(personalityName), personalityName),

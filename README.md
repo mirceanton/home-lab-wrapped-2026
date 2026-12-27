@@ -34,7 +34,7 @@ git clone --bare --filter=blob:none https://github.com/<owner>/home-ops /tmp/hom
 PYTHONPATH=src python3 -m wrapped.cli /tmp/home-ops.git --year 2026
 ```
 
-`fixtures/` holds real outputs for a few public repos.
+`web/demo/mirceanton_home-ops.json` is a real output. The tests and the player's demo use it.
 
 ## Configuration (env)
 
@@ -60,8 +60,8 @@ PYTHONPATH=src python3 -m wrapped.cli /tmp/home-ops.git --year 2026
 ```sh
 docker compose up --build --scale worker=3
 # first request for a card or video renders it; the story player is at http://localhost:8080
-curl -X POST localhost:8000/api/wrapped -H 'content-type: application/json' -d '{"repo":"onedr0p/home-ops"}'
-curl 'localhost:8000/api/wrapped/onedr0p/home-ops?year=2026'
+curl -X POST localhost:8000/api/wrapped -H 'content-type: application/json' -d '{"repo":"mirceanton/home-ops"}'
+curl 'localhost:8000/api/wrapped/mirceanton/home-ops?year=2026'
 ```
 
 ## Sharing

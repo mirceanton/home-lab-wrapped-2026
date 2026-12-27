@@ -21,6 +21,8 @@ import os
 import re
 import subprocess
 
+from .library import theme_of
+
 SCHEMA_VERSION = 1
 
 BOT_NAME_RE = re.compile(r"\[bot\]$|^renovate|^dependabot|^github-actions|^flux|-bot$|^bot-", re.I)
@@ -35,6 +37,10 @@ NS_LEVEL_APP_STEMS = {"app", "operator", "jobs", "ks"}
 RELEASE_RE = re.compile(r"(helm-?release|release|hr)([-.].*)?\.ya?ml$", re.I)
 WORKLOAD_RE = re.compile(
     r"(chart|(deployment|deploy|statefulset|sts|daemonset|ds|cronjob|cron)([-.].*)?)\.ya?ml$", re.I)
+FIX_RE = re.compile(r"\bfix", re.I)
+SHORT_MESSAGE = 12  # "wip", "fix", "update stuff"
+# This many apps leaving in one commit is a cluster split or a rebuild, not someone uninstalling apps
+MOVING_DAY = 5
 RENAME_RE = re.compile(r"\brenam|\brebrand", re.I)
 # Words in an app's name that say what it is, not which one
 GENERIC = {"operator", "controller", "gateway", "server", "exporter", "system", "mcp", "agent", "cluster",
@@ -212,10 +218,6 @@ def tree(repo: str, rev: str) -> dict[str, str]:
     return {path: meta.split()[2] for meta, path in rows}
 
 
-def apps_at(repo: str, rev: str) -> set[tuple[str, str]]:
-    return apps_in(tree(repo, rev))
-
-
 def same_name(a: str, b: str) -> bool:
     """mcp-flux / flux-mcp, gatus / gatus-sidecar, cloudflared / cloudflare-tunnel, jellyseerr / seerr:
     one name's words all show up in the other. Sharing only a word like "operator" doesn't count."""
@@ -265,9 +267,11 @@ def renames(gone: set[str], came: set[str], commit: dict, live: dict[str, str]) 
     return out
 
 
-def replay(start: dict[str, str], commits: list[dict]) -> tuple[set[tuple[str, str]], dict[str, str]]:
-    """Walk the year from the start tree: every (genre, app) seen, and {old name: latest name}."""
-    live, found, renamed = dict(start), evidence(start), {}
+def replay(start: dict[str, str],
+           commits: list[dict]) -> tuple[set[tuple[str, str]], dict[str, str], dict[str, str]]:
+    """Walk the year from the start tree: every (genre, app) seen, {old name: latest name}, and
+    {app: the last commit it left in}."""
+    live, found, renamed, left = dict(start), evidence(start), {}, {}
     seen = weigh(found)
     before = {a for apps in found for _, a in apps}
     for c in reversed(commits):
@@ -285,11 +289,12 @@ def replay(start: dict[str, str], commits: list[dict]) -> tuple[set[tuple[str, s
         # Every clue here, not just the ones weigh() believes: halfway through a move the app's
         # new folder may be one of the few that already use the new layout.
         now = {a for apps in found for _, a in apps}
-        if before - now and now - before:
-            for old, new in renames(before - now, now - before, c, live).items():
-                renamed = {k: new if v == old else v for k, v in renamed.items() if k != new} | {old: new}
+        new_names = renames(before - now, now - before, c, live) if before - now and now - before else {}
+        left |= dict.fromkeys(before - now - new_names.keys(), c["sha"])
+        for old, new in new_names.items():
+            renamed = {k: new if v == old else v for k, v in renamed.items() if k != new} | {old: new}
         before = now
-    return seen, renamed
+    return seen, renamed, left
 
 
 def readable(start_files, start: set[tuple[str, str]], end_files, end: set[tuple[str, str]],
@@ -366,25 +371,13 @@ def longest_streak(days: set[dt.date]) -> int:
     return best
 
 
-def personality(night_pct: int, weekend_pct: int, bot_share: int, office_pct: int) -> dict:
-    if night_pct >= 20:
-        return {"name": "The Night Owl SRE", "why": "Your uptime beats your sleep time"}
-    if bot_share >= 75:
-        return {"name": "The Delegator", "why": f"Bots wrote {bot_share}% of the history. You just approve PRs"}
-    if weekend_pct >= 40:
-        return {"name": "The Weekend Warrior", "why": f"{weekend_pct}% of your commits happened on a weekend"}
-    if office_pct >= 60:
-        return {"name": "The Nine-to-Fiver", "why": f"{office_pct}% of your commits were during office hours. Suspicious"}
-    return {"name": "The Tinkerer", "why": "No pattern, just vibes and kubectl"}
-
-
 def report(repo: str, year: int, name: str | None = None) -> dict:
     commits = read_commits(repo, year)
     start_files = tree(repo, rev_before(repo, f"{year}-01-01T00:00:00"))
     end_files = tree(repo, rev_before(repo, f"{year + 1}-01-01T00:00:00"))
     start, end = apps_in(start_files), apps_in(end_files)
     # Apps that came and went during the year only show up on the way.
-    during, renamed = replay(start_files, commits)
+    during, renamed, left = replay(start_files, commits)
     known = readable(start_files, start, end_files, end, during)
     if not known:
         start, end, during, renamed = set(), set(), set(), {}
@@ -441,6 +434,7 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     for ns, a in [*sorted(during), *sorted(start), *sorted(end)]:  # later wins: where it lives now, else where it was
         ns_of[a] = ns
     touched_you, touched_bot, genre = collections.Counter(), collections.Counter(), collections.Counter()
+    focus = collections.Counter()  # your commits per theme (ai, media...), a commit counts once in each
     for c in commits:
         seen = set()
         for _, path, _ in c["changes"]:
@@ -458,6 +452,8 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
             elif c["author"] == you:
                 touched_you[app] += 1
                 genre[ns_of.get(app, "?")] += 1
+        if not c["bot"] and c["author"] == you:
+            focus.update({t for app in seen if (t := theme_of(ns_of.get(app, "?")))})
 
     deps = collections.Counter()
     for c in bots:
@@ -472,6 +468,10 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     new = sorted(end_names - start_names)
     gone = sorted(tried - end_names, key=lambda a: (-touched_you[a], a))
     kept = start_names & end_names
+    # Apps uninstalled one by one, as opposed to the ones that left together on a moving day
+    exits = {canon[a]: sha for a, sha in left.items() if a in canon}
+    leaving = collections.Counter(exits.get(a) for a in gone)
+    moved = sum(1 for a in gone if a in exits and leaving[exits[a]] >= MOVING_DAY)
     rebuilt = bool(start_names) and len(kept) < 0.3 * len(end_names)
 
     latest_night = max([c for c in night if not BUMP_RE.search(c["subject"])] or night,
@@ -480,6 +480,7 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     n_mine = len(mine)
     pct = lambda x: round(100 * x / n_mine) if n_mine else 0  # noqa: E731
     bot_share = round(100 * len(bots) / len(commits)) if commits else 0
+    subjects = collections.Counter(c["subject"].strip() for c in mine)
     top_artist = authors.most_common(1)[0] if authors else (None, 0)
 
     return {
@@ -513,5 +514,13 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
         "months": [months.get(m, 0) for m in range(1, 13)],
         "hours": [hours.get(h, 0) for h in range(24)],
         "weekend_pct": pct(weekend),
-        "personality": personality(pct(len(night)), pct(weekend), bot_share, pct(office)),
+        "habits": {
+            "early_pct": pct(sum(1 for c in mine if 5 <= c["date"].hour < 8)),
+            "office_pct": pct(office),
+            "short_pct": pct(sum(1 for c in mine if len(c["subject"].strip()) <= SHORT_MESSAGE)),
+            "fix_pct": pct(sum(1 for c in mine if FIX_RE.search(c["subject"]))),
+            "top_message": ({"text": subjects.most_common(1)[0][0][:120], "commits": subjects.most_common(1)[0][1]}
+                            if subjects else None),
+            "focus": {theme: pct(n) for theme, n in focus.most_common()},
+            "uninstalled_pct": round(100 * (len(gone) - moved) / max(1, len(tried) - moved)) if known else None},
     }
