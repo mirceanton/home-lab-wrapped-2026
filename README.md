@@ -18,6 +18,8 @@ browser ──> web (static player) ──> api ──XADD──> Dragonfly stre
   the backlog KEDA scales on. A failed job is tried again a little later: 3 attempts for a Wrapped, 2 for a render
   (a video costs minutes of CPU), then it goes to `wrapped:dead`. A dead worker's job is taken over with XAUTOCLAIM
   and counts as a failed attempt, so a job that kills its worker can't come back forever.
+- **record** (`src/wrapped/record.py`): one Wrapped in Dragonfly (its status, its result, whether its art has landed).
+  The api, worker and renderer all go through it, so the keys and their expiries live in one place.
 - **worker**: reads `wrapped:jobs`, clones into scratch, runs the engine, stores JSON, deletes the clone.
 - **api**: validates the repo (public github.com, size cap), checks the cache, enqueues, serves status/results.
 - **web**: static page and the in-browser animation, driven by the JSON (`docs/schema.md`).

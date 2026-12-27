@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import html
-import json
 import logging
 import os
 import re
@@ -29,6 +28,7 @@ from . import media
 from . import metrics as m
 from . import queue as q
 from . import settings as s
+from .record import Record
 
 log = logging.getLogger("wrapped.renderer")
 
@@ -252,26 +252,15 @@ class Store:
         await asyncio.to_thread(self.client.put_object, Bucket=s.S3_BUCKET, Key=key, Body=body, **extra)
 
 
-async def settled_report(db, repo: str, year: int) -> dict:
-    """The cached Wrapped, once its persona art has landed (so it isn't frozen in as the placeholder)."""
-    deadline = time.monotonic() + 90
-    while True:
-        raw = await db.get(s.result_key(repo, year))
-        if not raw:
-            raise Skip("not cached any more")
-        report = json.loads(raw)
-        if report.get("art_status") != "pending" or time.monotonic() > deadline:
-            return report
-        await asyncio.sleep(3)
-
-
 async def render_job(db, renderer: Renderer, store: Store, kind: str, repo: str, year: int, card: int) -> None:
     if kind not in ("og", "video"):
         raise Skip(f"unknown kind {kind!r}")
     name = media.name_for(kind, card)
     if await db.exists(media.ready_key(repo, year, name)):
         raise Skip("already rendered")  # its last renderer died between uploading and saying so
-    report = await settled_report(db, repo, year)
+    report = await Record(db, repo, year).settled()  # with its persona art, not frozen with the placeholder
+    if report is None:
+        raise Skip("not cached any more")
     started = time.monotonic()
     if kind == "og":
         try:

@@ -5,7 +5,6 @@ One job at a time per process. Scale by running more replicas (KEDA on stream le
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import shutil
@@ -26,6 +25,7 @@ from . import metrics as m
 from . import settings as s
 from . import queue as q
 from .engine import GIT_ENV, GitError, report
+from .record import Record
 
 log = logging.getLogger("wrapped.worker")
 
@@ -49,10 +49,6 @@ def clone(repo: str, dest: str) -> None:
         raise RuntimeError(f"clone failed: {r.stderr.strip()[:200]}")
 
 
-def set_status(db: redis.Redis, repo: str, year: int, status: str, ttl: int, **extra) -> None:
-    db.set(s.status_key(repo, year), json.dumps({"status": status, **extra}), ex=ttl)
-
-
 def add_art(db: redis.Redis, repo: str, year: int, result: dict) -> None:
     """Persona art comes after the Wrapped is already playable; patch it into the cached result."""
     t0 = time.monotonic()
@@ -65,11 +61,7 @@ def add_art(db: redis.Redis, repo: str, year: int, result: dict) -> None:
     m.observe(db, "art_seconds", time.monotonic() - t0)
     _record_tokens(db, "art")
     m.bump(db, "art_generated" if art else "art_failed")
-    result["art_status"] = "done" if art else "failed"
-    if art:
-        result.setdefault("ai", {}).setdefault("persona", {})["art"] = art
-    # xx: if it expired while the art was being drawn, leave it gone. Writing it back would keep it forever.
-    db.set(s.result_key(repo, year), json.dumps(result), keepttl=True, xx=True)
+    Record(db, repo, year).settle_art(result, art)
 
 
 def _record_tokens(db: redis.Redis, kind: str) -> None:
@@ -93,21 +85,22 @@ async def prerender(db: aredis.Redis, repo: str, year: int) -> None:
 
 def run_job(db: redis.Redis, repo: str, year: int) -> None:
     m.USAGE.set({})
+    record = Record(db, repo, year)
     os.makedirs(s.SCRATCH_DIR, exist_ok=True)
     work = tempfile.mkdtemp(prefix="job-", dir=s.SCRATCH_DIR)
     try:
-        set_status(db, repo, year, "running", s.JOB_TTL, step="cloning")
+        record.progress("cloning")
         t0 = time.monotonic()
         clone(repo, os.path.join(work, "repo.git"))
         t1 = time.monotonic()
-        set_status(db, repo, year, "running", s.JOB_TTL, step="crunching")
+        record.progress("crunching")
         result = report(os.path.join(work, "repo.git"), year, name=repo)
         if not result["totals"]["commits"]:
             raise PermanentError(f"no commits in {year}")
         result["timing"] = {"clone_s": round(t1 - t0, 2), "stats_s": round(time.monotonic() - t1, 2)}
         m.PHASE.labels(phase="clone").observe(t1 - t0)
         m.PHASE.labels(phase="stats").observe(time.monotonic() - t1)
-        set_status(db, repo, year, "running", s.JOB_TTL, step="writing")
+        record.progress("writing")
         t2 = time.monotonic()
         result["copy"] = library.write(result)
         llm.note_misses(result, db)
@@ -116,11 +109,7 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
         if ai:
             result["ai"] = ai
         want_art = bool(llm.API_KEY and llm.ART_MODEL and (ai or {}).get("persona"))
-        if want_art:
-            result["art_status"] = "pending"  # the player polls until this settles
-            result["art_model"] = llm.ART_MODEL
-        db.set(s.result_key(repo, year), json.dumps(result), ex=s.RESULT_TTL)
-        set_status(db, repo, year, "done", s.RESULT_TTL)
+        record.finish(result, art_model=llm.ART_MODEL if want_art else None)
         m.bump(db, "generated")
         m.JOB_SECONDS.observe(time.monotonic() - t0)
         m.observe(db, "job_seconds", time.monotonic() - t0)
@@ -153,7 +142,7 @@ class Jobs:
             await asyncio.to_thread(run_job, self.db, repo, year)
         except (PermanentError, GitError) as e:
             log.info("failed %s %s: %s", repo, year, e)
-            set_status(self.db, repo, year, "failed", s.FAILED_TTL, error=str(e))
+            Record(self.db, repo, year).fail(str(e))
             m.JOBS.labels(outcome="failed").inc()
             m.bump(self.db, "failed")
             return
@@ -162,12 +151,12 @@ class Jobs:
 
     async def retrying(self, job) -> None:
         repo, year, _ = job
-        set_status(self.db, repo, year, "queued", s.JOB_TTL, step="retrying")
+        Record(self.db, repo, year).retrying()
         m.JOBS.labels(outcome="retried").inc()
 
     async def gave_up(self, job) -> None:
         repo, year, _ = job
-        set_status(self.db, repo, year, "failed", s.FAILED_TTL, error="something broke, try again later")
+        Record(self.db, repo, year).fail("something broke, try again later")
         m.JOBS.labels(outcome="dead").inc()
         m.bump(self.db, "failed")
 

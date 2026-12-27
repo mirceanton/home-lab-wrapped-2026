@@ -169,7 +169,7 @@ class FakeStore:
 
 
 async def queue_video(db):
-    await db.set(s.result_key(REPO, YEAR), json.dumps({"repo": REPO}))
+    await db.set(f"wrapped:result:{REPO}:{YEAR}", json.dumps({"repo": REPO}))
     assert await media.request(db, "video", REPO, YEAR)
     # Just short of expiring, to see that a retry keeps the slot for longer than the first try had left.
     await db.expire(media.pending_key(REPO, YEAR, VIDEO), 5)

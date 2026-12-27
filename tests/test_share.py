@@ -50,7 +50,7 @@ def client(monkeypatch):
     monkeypatch.setattr(s, "PUBLIC_URL", "https://wrapped.example")
     monkeypatch.setattr(s, "MEDIA_URL", "https://media.example")
     monkeypatch.setattr(s, "MEDIA_VERSION", "7")
-    db = FakeDb({s.result_key("a/b", 2026): json.dumps(REPORT)})
+    db = FakeDb({"wrapped:result:a/b:2026": json.dumps(REPORT)})
     api.app.state.db = db
     return TestClient(api.app), db  # no `with`: the lifespan would connect to Redis
 
@@ -164,7 +164,7 @@ def test_renderer_uploads_marks_ready_and_frees_the_slot(monkeypatch):
         await media.RENDERS.ensure_group(db)
         assert await media.request(db, "og", "a/b", 2026, 2)
         assert await media.request(db, "og", "a/b", 2026, 9)  # no such card
-        await db.set(s.result_key("a/b", 2026), json.dumps(REPORT))
+        await db.set("wrapped:result:a/b:2026", json.dumps(REPORT))
         store = FakeStore()
         consumer = r.consumer(db, FakeRenderer(), store, "t1")
         for _ in range(2):

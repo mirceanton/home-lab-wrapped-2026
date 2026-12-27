@@ -1,6 +1,8 @@
 """Worker behaviour against a real Redis or Dragonfly (TEST_REDIS_URL), skipped otherwise."""
 import asyncio
+import json
 import os
+import subprocess
 import time
 
 import pytest
@@ -10,6 +12,8 @@ import redis.asyncio as aredis
 from wrapped import queue as q
 from wrapped import settings as s
 from wrapped import worker as w
+from wrapped.record import Record
+from test_engine import commit
 
 URL = os.environ.get("TEST_REDIS_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="set TEST_REDIS_URL to run")
@@ -61,7 +65,7 @@ def test_transient_failure_retries_then_dead_letters(db, monkeypatch):
     consume(db, steps=4)
     assert calls == ["a/b", "a/b"]
     assert db.xlen(q.JOBS.stream) == 0 and db.xlen(q.DEAD) == 1
-    assert '"failed"' in db.get(s.status_key("a/b", 2026))
+    assert '"failed"' in db.get("wrapped:status:a/b:2026")
 
 
 def test_permanent_failure_does_not_retry(db, monkeypatch):
@@ -72,7 +76,7 @@ def test_permanent_failure_does_not_retry(db, monkeypatch):
     db.xadd(q.JOBS.stream, q.job_fields("a/gone", 2026))
     consume(db)
     assert db.xlen(q.JOBS.stream) == 0 and db.xlen(q.DEAD) == 0
-    assert "not found" in db.get(s.status_key("a/gone", 2026))
+    assert "not found" in db.get("wrapped:status:a/gone:2026")
 
 
 def test_job_from_dead_worker_is_reclaimed(db, monkeypatch):
@@ -103,7 +107,7 @@ def test_job_that_kills_its_worker_is_dead_lettered(db, monkeypatch):
             await adb.aclose()
 
         asyncio.run(rescue())
-        assert ('"retrying"' if attempt < 3 else '"failed"') in db.get(s.status_key("a/bomb", 2026))
+        assert ('"retrying"' if attempt < 3 else '"failed"') in db.get("wrapped:status:a/bomb:2026")
     assert attempts == ["1", "2", "3"]
     assert db.xlen(q.JOBS.stream) == 0 and db.xpending(q.JOBS.stream, q.JOBS.group)["pending"] == 0
     [(_, dead)] = db.xrange(q.DEAD)
@@ -138,18 +142,17 @@ def test_art_is_patched_in_after_done_and_totals_survive(db, monkeypatch):
     monkeypatch.setattr(llm, "persona_art", lambda result, _db: art)
     result = {"totals": {"commits": 3}, "ai": {"persona": {"name": "The Tester", "why": "tests"}},
               "art_status": "pending"}
-    db.set(s.result_key("a/b", 2026), "{}", ex=100)
+    db.set("wrapped:result:a/b:2026", "{}", ex=100)
     w.add_art(db, "a/b", 2026, result)
-    import json
-    stored = json.loads(db.get(s.result_key("a/b", 2026)))
+    stored = json.loads(db.get("wrapped:result:a/b:2026"))
     assert stored["art_status"] == "done"
     assert stored["ai"]["persona"]["art"] == art
-    assert 0 < db.ttl(s.result_key("a/b", 2026)) <= 100  # TTL kept
+    assert 0 < db.ttl("wrapped:result:a/b:2026") <= 100  # TTL kept
     assert db.hget(m.stats_key(), "art_generated") == "1"
 
     monkeypatch.setattr(llm, "persona_art", lambda result, _db: (_ for _ in ()).throw(RuntimeError("x")))
     w.add_art(db, "a/b", 2026, dict(result))
-    assert json.loads(db.get(s.result_key("a/b", 2026)))["art_status"] == "failed"
+    assert json.loads(db.get("wrapped:result:a/b:2026"))["art_status"] == "failed"
     assert db.hget(m.stats_key(), "art_failed") == "1"
 
 
@@ -157,13 +160,13 @@ def test_art_does_not_bring_back_an_expired_result(db, monkeypatch):
     from wrapped import enrich as llm
 
     def slow_art(result, _db):
-        db.delete(s.result_key("a/b", 2026))  # it expired while the art was being drawn
+        db.delete("wrapped:result:a/b:2026")  # it expired while the art was being drawn
         return {"palette": ["#000000", "#ffffff"], "shapes": [], "motion": "pop"}
 
     monkeypatch.setattr(llm, "persona_art", slow_art)
-    db.set(s.result_key("a/b", 2026), "{}", ex=100)
+    db.set("wrapped:result:a/b:2026", "{}", ex=100)
     w.add_art(db, "a/b", 2026, {"ai": {"persona": {}}, "art_status": "pending"})
-    assert not db.exists(s.result_key("a/b", 2026))
+    assert not db.exists("wrapped:result:a/b:2026")
 
 
 def test_tokens_per_generation_are_recorded(db, monkeypatch):
@@ -175,7 +178,7 @@ def test_tokens_per_generation_are_recorded(db, monkeypatch):
         return {"palette": ["#000000", "#ffffff"], "shapes": [], "motion": "pop"}
 
     monkeypatch.setattr(llm, "persona_art", fake_art)
-    db.set(s.result_key("a/b", 2026), "{}", ex=100)
+    db.set("wrapped:result:a/b:2026", "{}", ex=100)
     m.USAGE.set({})
     w.add_art(db, "a/b", 2026, {"ai": {"persona": {}}})
     dist = db.hgetall(m.dist_key())
@@ -214,3 +217,87 @@ def test_worker_queues_the_renders_once_the_job_is_done(db, monkeypatch):
     db.xadd(q.JOBS.stream, q.job_fields("a/b", 2026))
     consume(db)
     assert [f["kind"] for _, f in db.xrange(media.RENDERS.stream)] == ["video", "og"]
+
+
+# --- run_job, start to finish on a local repo ---
+
+ART = {"palette": ["#000000", "#ffffff"], "shapes": [], "motion": "pop"}
+RESULT, STATUS = "wrapped:result:a/b:2026", "wrapped:status:a/b:2026"
+
+
+@pytest.fixture
+def local_repo(tmp_path, monkeypatch):
+    """What `clone` finds instead of GitHub: one commit in 2026. LLM off."""
+    from wrapped import enrich as llm
+
+    origin = str(tmp_path / "origin")
+    subprocess.run(["git", "init", "-q", origin], check=True)
+    commit(origin, ["kubernetes/apps/media/plex/ks.yaml"], "Me", "2026-03-02T12:00:00+00:00")
+    monkeypatch.setattr(w, "clone", lambda _repo, dest: subprocess.run(
+        ["git", "clone", "-q", "--bare", origin, dest], check=True))
+    monkeypatch.setattr(s, "SCRATCH_DIR", str(tmp_path / "scratch"))
+    monkeypatch.setattr(llm, "enrich", lambda *_: None)
+    monkeypatch.setattr(llm, "API_KEY", "")
+    yield
+    assert os.listdir(tmp_path / "scratch") == []  # the clone never stays behind
+
+
+def test_run_job_stores_a_finished_wrapped(db, local_repo, monkeypatch):
+    steps = []
+    progress = Record.progress
+    monkeypatch.setattr(Record, "progress", lambda self, step: (progress(self, step), steps.append(
+        json.loads(db.get(STATUS)))))
+    w.run_job(db, "a/b", 2026)
+    assert steps == [{"status": "running", "step": step} for step in ("cloning", "crunching", "writing")]
+    result = json.loads(db.get(RESULT))
+    assert (result["repo"], result["year"], result["totals"]["commits"]) == ("a/b", 2026, 1)
+    assert result["copy"]["persona"]["name"] and set(result["timing"]) == {"clone_s", "stats_s"}
+    assert "art_status" not in result and "ai" not in result
+    assert json.loads(db.get(STATUS)) == {"status": "done"}
+    assert 0 < db.ttl(RESULT) <= s.RESULT_TTL and 0 < db.ttl(STATUS) <= s.RESULT_TTL
+
+
+def test_job_for_a_year_without_commits_fails(db, local_repo):
+    db.xadd(q.JOBS.stream, q.job_fields("a/b", 2025))
+    consume(db)
+    assert json.loads(db.get("wrapped:status:a/b:2025")) == {"status": "failed", "error": "no commits in 2025"}
+    assert 0 < db.ttl("wrapped:status:a/b:2025") <= s.FAILED_TTL
+    assert not db.exists("wrapped:result:a/b:2025") and db.xlen(q.JOBS.stream) == 0
+
+
+def test_run_job_is_playable_before_its_art_lands(db, local_repo, monkeypatch):
+    from wrapped import enrich as llm
+
+    seen = {}
+
+    def art(_result, _db):
+        seen.update(json.loads(db.get(RESULT)), status=json.loads(db.get(STATUS))["status"])
+        return ART
+
+    monkeypatch.setattr(llm, "API_KEY", "key")
+    monkeypatch.setattr(llm, "ART_MODEL", "painter")
+    monkeypatch.setattr(llm, "enrich", lambda *_: {"persona": {"name": "The Tester", "why": "tests"}})
+    monkeypatch.setattr(llm, "persona_art", art)
+    w.run_job(db, "a/b", 2026)
+    assert (seen["status"], seen["art_status"], seen["art_model"]) == ("done", "pending", "painter")
+    result = json.loads(db.get(RESULT))
+    assert result["art_status"] == "done"
+    assert result["ai"]["persona"] == {"name": "The Tester", "why": "tests", "art": ART}
+
+
+def test_waiting_for_the_art_to_settle(db):
+    async def settled(**options):
+        async with aredis.Redis.from_url(URL) as adb:
+            return await Record(adb, "a/b", 2026).settled(**options)
+
+    async def lands_later():
+        waiting = asyncio.create_task(settled(poll=0.02))
+        await asyncio.sleep(0.1)
+        assert not waiting.done()
+        Record(db, "a/b", 2026).settle_art({"totals": {}}, None)
+        return await waiting
+
+    assert asyncio.run(settled()) is None  # expired, or never there
+    Record(db, "a/b", 2026).finish({"totals": {}}, art_model="painter")
+    assert asyncio.run(settled(timeout=0, poll=0))["art_status"] == "pending"  # not forever
+    assert asyncio.run(lands_later())["art_status"] == "failed"
