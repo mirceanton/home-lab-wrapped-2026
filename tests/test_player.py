@@ -173,6 +173,17 @@ def test_a_colour_can_only_be_a_colour(run):
     assert size(png) == (1200, 630) and page["colors"] == ["none", "rgb(1, 2, 3)"]
 
 
+def test_a_browser_that_died_is_replaced(run):
+    async def job(r):
+        cdp = await r.player.browser.new_browser_cdp_session()
+        with contextlib.suppress(Exception):
+            await cdp.send("Browser.crash")
+        return await r.og(REPO, YEAR, 1, REPORT)
+
+    png, _ = run(job, None)
+    assert size(png) == (1200, 630)
+
+
 def test_no_such_card(run):
     with pytest.raises(IndexError):
         run(lambda r: r.og(REPO, YEAR, 11, REPORT), None)

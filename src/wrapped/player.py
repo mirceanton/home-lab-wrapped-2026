@@ -41,6 +41,9 @@ class Player:
     async def start(self) -> None:
         from playwright.async_api import async_playwright
         self.pw = await async_playwright().start()
+        await self._launch()
+
+    async def _launch(self) -> None:
         self.browser = await self.pw.chromium.launch(executable_path=s.CHROMIUM_PATH or None,
                                                      args=["--no-sandbox", "--disable-dev-shm-usage"])
 
@@ -118,6 +121,9 @@ class Player:
         """A browser context that can only reach the player and GSAP, and gets `answer` from the API."""
         # The player's CSP (no eval) is for visitors. Here it would block page.evaluate. The route
         # handler below is the real fence.
+        if not self.browser.is_connected():  # it crashed (out of memory, say): the next render gets a new one
+            log.warning("the browser died, starting another")
+            await self._launch()
         ctx = await self.browser.new_context(bypass_csp=True, **options)
 
         async def handle(route):
