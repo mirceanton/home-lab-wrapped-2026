@@ -218,10 +218,6 @@ def tree(repo: str, rev: str) -> dict[str, str]:
     return {path: meta.split()[2] for meta, path in rows}
 
 
-def apps_at(repo: str, rev: str) -> set[tuple[str, str]]:
-    return apps_in(tree(repo, rev))
-
-
 def same_name(a: str, b: str) -> bool:
     """mcp-flux / flux-mcp, gatus / gatus-sidecar, cloudflared / cloudflare-tunnel, jellyseerr / seerr:
     one name's words all show up in the other. Sharing only a word like "operator" doesn't count."""

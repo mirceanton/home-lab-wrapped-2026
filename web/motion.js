@@ -1,4 +1,4 @@
-// Per-card choreography, ported from the 2026 Short (docs/short-reference/index.html).
+// Per-card choreography, ported from the 2026 Short.
 // Shared vocabulary: masked line rises, back-out pops, count-ups, fly-ins, drifting shapes,
 // and a different wipe for every card. Each card mixes a few of these with its own timing and
 // one signature moment, so no two cards move the same way.

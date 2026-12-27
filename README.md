@@ -34,7 +34,7 @@ git clone --bare --filter=blob:none https://github.com/<owner>/home-ops /tmp/hom
 PYTHONPATH=src python3 -m wrapped.cli /tmp/home-ops.git --year 2026
 ```
 
-`fixtures/` holds a real output, for mirceanton/home-ops.
+`web/demo/mirceanton_home-ops.json` is a real output. The tests and the player's demo use it.
 
 ## Configuration (env)
 

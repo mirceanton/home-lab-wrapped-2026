@@ -98,7 +98,7 @@ def test_awkward_repo_text(report):
 
 
 def test_reports_from_before_the_habits_still_work():
-    real = json.loads((ROOT / "fixtures" / "mirceanton_home-ops.json").read_text())
+    real = json.loads((ROOT / "web" / "demo" / "mirceanton_home-ops.json").read_text())
     real.pop("habits", None)
     assert library.persona(real)["name"]
 
