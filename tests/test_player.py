@@ -266,6 +266,8 @@ def test_video(run, gsap, monkeypatch, tmp_path):
     probe = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-of", "json", "-show_entries",
                             "stream=codec_name,width,height,r_frame_rate,nb_read_frames", str(out)],
                            capture_output=True, check=True, text=True)
-    assert json.loads(probe.stdout)["streams"] == [{"codec_name": "h264", "width": 1080, "height": 1920,
-                                                    "r_frame_rate": "10/1", "nb_read_frames": "130"}]
+    [stream] = json.loads(probe.stdout)["streams"]
+    # Not the whole dict: some versions of ffprobe add an empty side_data_list
+    assert {"codec_name": "h264", "width": 1080, "height": 1920,
+            "r_frame_rate": "10/1", "nb_read_frames": "130"}.items() <= stream.items()
     assert list(tmp_path.iterdir()) == [out]
