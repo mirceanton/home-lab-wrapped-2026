@@ -1,8 +1,7 @@
-import { C, box, display, mono } from "./kit.js";
+import { C, box, display, mono, pivot } from "./kit.js";
 
 // The counter does its job, and it is the counter that breaks down first.
 const TOP = 6, H = 46; // the digit window
-const pivot = (x, y) => `data-svg-origin="${x} ${y}"`; // GSAP reads the origin to scale and turn around from here
 const digits = (streak) => String(Math.max(0, Math.round(streak))).padStart(3, "0").split("").map(Number);
 const steps = (d, i) => d + 10 * i; // how many digits roll past: more to the right, like the real thing
 const PIPE = [34, 126];

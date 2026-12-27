@@ -1,10 +1,9 @@
-import { C, box, display, mono } from "./kit.js";
+import { C, box, display, mono, pivot } from "./kit.js";
 
 // The whole street pays for one small answer: the fans wind up, the windows go dark, the meter runs, and the model says hi.
 const FLOOR = 36, FANS = [26, 80, 134], FY = 67; // the neighbourhood stands on the graphics card
 const KWH = [8, 4, 7, 2];
 const OFF = "#2b1650", DIGIT = 13, LAP = 18.5, LAPS = 20;
-const pivot = (x, y) => `data-svg-origin="${x} ${y}"`; // GSAP reads the origin to scale and turn around from here
 
 const blade = (k) => `<path d="M-2 -5C-7 -10 -10 -15 -7.5 -19.6A21 21 0 0 1 6 -20.1C6.5 -14 5 -9 3 -4.500Z" fill="${k ? "#b7a3e0" : C.lime}" transform="rotate(${k * 72})"/>`;
 // Speed lines that grow behind the lime blade the faster it goes.

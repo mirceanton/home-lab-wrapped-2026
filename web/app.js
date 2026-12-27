@@ -31,7 +31,7 @@ const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const shareButton = byId("share");
 const toast = byId("toast");
 const SHARE_TAG = "@mirceanton";
-// ?render=png|video is used by the renderer service: no chrome, and window.__wrapped for it to drive.
+// ?render=png|video is used by the renderer service: no chrome, and window.__wrapped (see below).
 const RENDER = new URLSearchParams(location.search).get("render");
 if (RENDER === "png" || RENDER === "video") document.body.dataset.render = RENDER;
 
@@ -41,7 +41,7 @@ let segments = [];
 let index = 0;
 let paused = motion.matches;
 let elapsed = 0;
-let previousTick;
+let startedAt; // when the card came up, on the clock tick() gets
 let frame;
 let entrance;
 let act; // the persona scene on stage
@@ -263,7 +263,7 @@ async function start({ rawRepo, rawYear = new Date().getFullYear(), demo, startC
 function stopTicking() {
   cancelAnimationFrame(frame);
   frame = undefined;
-  previousTick = undefined;
+  startedAt = undefined;
 }
 
 function updateAutoplay() {
@@ -274,11 +274,15 @@ function updateAutoplay() {
 }
 
 function tick(timestamp) {
-  if (previousTick !== undefined) elapsed += timestamp - previousTick;
-  previousTick = timestamp;
+  startedAt ??= timestamp - elapsed;
+  elapsed = timestamp - startedAt;
   if (!motion.matches) segments[index].style.transform = `scaleX(${Math.min(1, elapsed / CARD_DURATION)})`;
   if (elapsed >= CARD_DURATION) {
+    const due = startedAt + CARD_DURATION;
     showCard(index + 1);
+    // The next tick starts its clock, which is a frame late. A visitor can't tell, but in the video every
+    // card would last a frame too long.
+    if (RENDER === "video") startedAt = due;
   } else {
     frame = requestAnimationFrame(tick);
   }
@@ -303,7 +307,7 @@ function showCard(target) {
   const gsap = window.gsap;
   const animated = Boolean(gsap) && !motion.matches;
   const wipe = animated && player.dataset.theme && target !== index
-    ? transition(gsap, player, cards[target].theme) : null;
+    ? transition(gsap, player, cards[target]) : null;
   index = target;
   elapsed = 0;
   const card = cards[index];
@@ -388,12 +392,23 @@ function play(report, identity, startCard = 0) {
   delete player.dataset.theme;
   showCard(startCard < cards.length ? startCard : 0);
   scene.focus({ preventScroll: true });
-  if (RENDER) {
-    Object.defineProperty(window, "__wrapped", {
-      configurable: true,
-      value: { ready: true, count: cards.length, get index() { return index; } },
-    });
-  }
+  if (RENDER) stateFacts();
+}
+
+// All the renderer knows about the player (src/wrapped/player.py), described in README.md. It appears
+// once the story is on screen with the fonts of every card loaded.
+async function stateFacts() {
+  await Promise.allSettled([...document.fonts].map((font) => font.load()));
+  window.__wrapped = {
+    ready: true,
+    count: cards.length,
+    lastCardAt: ((cards.length - 1) * CARD_DURATION) / 1000,
+    get index() { return index; },
+    get colors() {
+      const style = getComputedStyle(player);
+      return { background: style.background, color: style.color, "--accent": style.getPropertyValue("--accent") };
+    },
+  };
 }
 
 function say(message) {
@@ -497,13 +512,16 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-// GSAP loads async. The renderer needs it, for the motion or for the last frame of a persona scene.
+// GSAP loads async. The renderer needs it, for the motion or for the last frame of a persona scene, but
+// a blocked or slow CDN only costs the motion. The page's load event waits for the script, loaded or
+// failed, so it also covers a script that failed before this ran. AbortSignal.timeout covers one that
+// never answers: it runs in real time, where setTimeout stands still on the video's clock.
+const GSAP_WAIT = 10_000;
 function gsapLoaded() {
-  const script = document.querySelector('script[src*="/gsap"]');
-  if (window.gsap || !script) return Promise.resolve();
+  if (window.gsap || document.readyState === "complete") return Promise.resolve();
   return new Promise((resolve) => {
-    script.addEventListener("load", resolve, { once: true });
-    script.addEventListener("error", resolve, { once: true });
+    window.addEventListener("load", resolve, { once: true });
+    AbortSignal.timeout(GSAP_WAIT).addEventListener("abort", resolve, { once: true });
   });
 }
 

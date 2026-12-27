@@ -12,7 +12,21 @@ python3 -m http.server 8080 --directory web
 
 The demos play the reports in `demo/` without the API. Use `?demo=mirceanton_home-ops` for a standard report and `?demo=ai-sample` for the Mircea report with an AI persona and AI captions, as cached before the library existed. [Standard demo](http://localhost:8080/?demo=mirceanton_home-ops) · [AI demo](http://localhost:8080/?demo=ai-sample)
 
-Use the left or right side of the story, the arrow buttons, or the arrow keys to navigate. Autoplay advances every five seconds until the summary. Use the center button to pause or resume. Reduced-motion mode starts paused and skips animated transitions. Share links such as `/?repo=owner/name&year=2026&card=3` open the repository's Wrapped automatically, starting at that card. The Share button in the header shares the card on screen as `/s/owner/name/2026/3`, served by the renderer so it has a link preview. It uses the native share sheet where available and copies the link elsewhere. The summary card's "Download video" fetches `/s/owner/name/2026/wrapped.mp4`. Neither is available for `?demo=` runs. `?render=png|video` is for the renderer: it hides the controls, adds a footer, and exposes `window.__wrapped`.
+Use the left or right side of the story, the arrow buttons, or the arrow keys to navigate. Autoplay advances every five seconds until the summary. Use the center button to pause or resume. Reduced-motion mode starts paused and skips animated transitions. Share links such as `/?repo=owner/name&year=2026&card=3` open the repository's Wrapped automatically, starting at that card. The Share button in the header shares the card on screen as `/s/owner/name/2026/3`, served by the renderer so it has a link preview. It uses the native share sheet where available and copies the link elsewhere. The summary card's "Download video" fetches `/s/owner/name/2026/wrapped.mp4`. Neither is available for `?demo=` runs.
+
+## Render mode
+
+`?render=png|video` is for the renderer, and `src/wrapped/player.py` is the only code that uses it. It hides the controls, adds a footer, and waits up to ten seconds for GSAP before the story starts. `png` stays on the card in `card`; `video` plays, on the renderer's own clock (`src/wrapped/clock.js`). Once the story is on screen and its fonts are loaded, the player states the facts the renderer needs in `window.__wrapped`:
+
+| Field | Meaning |
+|---|---|
+| `ready` | always `true`: the object only exists once there is something to capture |
+| `count` | the number of cards |
+| `index` | the card on screen, from 0 |
+| `lastCardAt` | seconds from the start until autoplay reaches the last card, where the story stays |
+| `colors` | `background`, `color` and `--accent` of the card on screen, as style properties |
+
+Change timing or colours here freely. To rename or drop a field, change `player.py` with it, and deploy the web image first.
 
 ## API contract
 
@@ -28,11 +42,17 @@ The [Git logo](https://git-scm.com/community/logos) is by Jason Long and is lice
 
 ### Card copy
 
-- `copy` holds the captions (`copy.lines`) and genre names (`copy.genres`) picked from the handmade library in `src/wrapped/library.json`. Add or change lines there, not in the player.
-- `ai` fills what the library can't: `ai.persona` is the listening personality of a repo where no handmade one stands out, and `ai.genres` names the namespaces the library doesn't know. The raw namespace always shows underneath.
-- Two captions have their own spot on the card. `You came 2nd. Out of 2. 🏆` becomes the staged two-line placing under a bot top artist, and `← late, or early?` sits next to the time of the latest-night commit.
-- `copy.persona` is the listening personality, with the `art` that goes with it: `owl` is the owl from the Short, anything else is a scene in `personas/`. Each scene is one module with a drawing and a GSAP timeline ([how to write one](personas/kit.js)). To add one, put its name in a persona's `art` in `library.json`. Reduced motion and link previews show the scene's last frame. A live persona gets a live emblem, or one of the fixed ones in `art.js`.
-- The player renders all of it as plain text, capped at 140 characters each. Missing, empty, or non-string values fall back to the standard card content.
+- `copy` holds the captions (`copy.lines`) and genre names (`copy.genres`) picked from the handmade library in `src/wrapped/library.json`, with the gaps filled by the LLM. Add or change lines there, not in the player. The raw namespace always shows under its name.
+- `copy.kinds` says which lines are more than a caption: a `placing` ("You came 2nd… / Out of 2.") is staged in two lines with a trophy under a bot top artist, and an `aside` ("← late, or early?") sits next to the time of the latest-night commit. Rewording a line in the library never changes where it goes.
+- `legacy.js` turns the copy of reports cached before `copy.kinds` into the current shape, so the cards only know one.
+- `copy.persona` is the listening personality, with the `art` that goes with it: `owl` is the owl from the Short, anything else is a scene in `personas/`. Each scene is one module with a drawing and a GSAP timeline ([how to write one](personas/kit.js)). To add one, put its name in a persona's `art` in `library.json`. Reduced motion and link previews show the scene's last frame. A live persona (`copy.persona.live`) gets the emblem in `ai.persona.art`, or one of the fixed ones in `art.js`.
+- The player renders all of it as plain text, capped at 140 characters each. A card whose line is missing, empty, or not a string goes without.
+
+### Cards
+
+`cards.js` lists the cards in story order. The cards are in `cards/`, a few per file: `opening.js`, `lists.js`, `habits.js` and `closing.js`, with the shared bits of DOM in `cards/kit.js`. A card is one object that has everything about it: `draw()` returns its parts by name, `play()` animates those same parts with the moves from `motion.js`, and `wipe` is how it comes in. What `draw()` returns has to look finished by itself: without GSAP or with reduced motion nothing else runs. A card without a `play` or a `wipe` stops the player from loading, so it can't go unnoticed.
+
+To add one, write it, add it to the list in `cards.js`, and give its `theme` colours in `styles.css`.
 
 ## Container
 

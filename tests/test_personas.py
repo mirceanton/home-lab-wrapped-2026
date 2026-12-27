@@ -73,6 +73,17 @@ def test_every_persona_wins_on_its_own_stat(report, entry):
     assert {p.get("art") for p in got} == set(entry["art"] or [None])
 
 
+def test_a_live_persona_only_replaces_the_fallback(report):
+    live = {"persona": {"name": "The Tester", "why": "Tests"}, "genres": {}}
+    assert library.settle_persona(report, None) == library.settle_persona(report, {"genres": {}}) == library.persona(report)
+    # "fallback" sends players from before "live" to the ai block
+    assert library.settle_persona(report, live) == {"name": "The Tester", "why": "Tests", "live": True, "fallback": True}
+    handmade = push(report, "night", 60)
+    assert library.settle_persona(handmade, live) == library.persona(handmade)
+    live["persona"]["name"] = "The Other Night Owl"
+    assert library.settle_persona(report, live)["art"] == "owl"  # until its own emblem lands
+
+
 def test_the_most_unusual_stat_wins(report):
     report = push(push(report, "uninstalled", 43), "night", 24)  # 32% and 45% of the way
     assert library.persona(report)["id"] == "night-owl"

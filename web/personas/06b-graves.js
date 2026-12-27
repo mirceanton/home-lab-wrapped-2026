@@ -1,13 +1,10 @@
-import { C, box, cut, display, mono } from "./kit.js";
+import { C, box, cut, display, mono, pivot } from "./kit.js";
 
 // Night shift at the graveyard: one stone per app that got deleted, and one that is still blank.
 const DIRT = "#6d2a45", DIRT_DARK = "#4a1735", BACK = "#0f7a72", SHADE = "#d9c8ee";
 // x, ground line, width, height, shape, and whether it stands on the hill in front
 const SPOTS = [[26, 78, 40, 42, 0, 1], [52, 37, 38, 38, 1, 0], [73, 78, 40, 40, 2, 1], [96, 37, 38, 36, 0, 0], [6, 37, 38, 35, 2, 0]];
 const [GX, GY] = [136, 78]; // the fresh grave
-
-// The point an element turns and grows around. GSAP reads it from this attribute; passing svgOrigin again in every tween drifts.
-const pivot = (x, y) => `data-svg-origin="${x} ${y}"`;
 
 const shape = (w, h, kind) => {
   const l = -w / 2, r = w / 2, t = -h, b = 14;

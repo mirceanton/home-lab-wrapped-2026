@@ -52,11 +52,3 @@ RENDER_VIDEO_WORKERS = _int("RENDER_VIDEO_WORKERS", 1)  # browser pages renderin
 
 CURRENT_YEAR = dt.date.today().year
 MIN_YEAR = _int("MIN_YEAR", 2015)
-
-
-def result_key(repo: str, year: int) -> str:
-    return f"wrapped:result:{repo}:{year}"
-
-
-def status_key(repo: str, year: int) -> str:
-    return f"wrapped:status:{repo}:{year}"

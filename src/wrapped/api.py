@@ -32,6 +32,7 @@ from . import settings as s
 from . import media
 from . import metrics as m
 from . import queue as q
+from .record import Record
 
 log = logging.getLogger("wrapped.api")
 
@@ -61,7 +62,7 @@ class Submit(BaseModel):
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.db = aredis.Redis.from_url(s.REDIS_URL)
-    await q.ensure_group_async(app.state.db)
+    await q.JOBS.ensure_group(app.state.db)
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "homelab-wrapped"}
     if s.GITHUB_TOKEN:
         headers["Authorization"] = f"Bearer {s.GITHUB_TOKEN}"
@@ -79,16 +80,6 @@ def client_ip(req: Request) -> str:
     ip = req.headers.get(s.CLIENT_IP_HEADER, "") if s.CLIENT_IP_HEADER else ""
     ip = ip.split(",")[-1].strip()  # if it's a list, the last hop is the one our proxy added
     return ip or (req.client.host if req.client else "unknown")
-
-
-async def current(db, repo: str, year: int) -> dict:
-    raw = await db.get(s.result_key(repo, year))
-    if raw:
-        return {"status": "done", "repo": repo, "year": year, "result": json.loads(raw)}
-    st = await db.get(s.status_key(repo, year))
-    if st:
-        return {"repo": repo, "year": year, **json.loads(st)}
-    return {"status": "unknown", "repo": repo, "year": year}
 
 
 async def github_meta(gh: httpx.AsyncClient, repo: str) -> dict:
@@ -132,7 +123,8 @@ async def _submit(body: Submit, req: Request):
     db = req.app.state.db
     repo, year = parse_repo(body.repo), check_year(body.year)
 
-    state = await current(db, repo, year)
+    record = Record(db, repo, year)
+    state = await record.current()
     if state["status"] == "done":
         return state
     if state["status"] in ("queued", "running"):
@@ -145,7 +137,7 @@ async def _submit(body: Submit, req: Request):
     if n > s.RATE_LIMIT_PER_HOUR:
         raise HTTPException(429, "Easy there. Try again in an hour")
 
-    depth = await db.xlen(q.STREAM)
+    depth = await db.xlen(q.JOBS.stream)
     if depth >= s.MAX_QUEUE_DEPTH:
         raise HTTPException(503, "Lots of people are wrapping right now, try again soon")
 
@@ -153,29 +145,25 @@ async def _submit(body: Submit, req: Request):
     canonical = meta["full_name"].lower()
     if canonical != repo:  # renamed/redirected repo: key everything by the real name
         repo = canonical
-        state = await current(db, repo, year)
+        record = Record(db, repo, year)
+        state = await record.current()
         if state["status"] in ("done", "queued", "running"):
             return JSONResponse(state, status_code=200 if state["status"] == "done" else 202)
     if meta.get("size", 0) > s.MAX_REPO_KB:
         raise HTTPException(413, "That repo is too big for us to wrap")
 
-    if state["status"] == "failed":  # let people retry after a failure
-        await db.delete(s.status_key(repo, year))
-    # Claim the job atomically so two people pasting the same repo enqueue it once
-    claimed = await db.set(s.status_key(repo, year), json.dumps({"status": "queued", "position": depth + 1}),
-                           ex=s.JOB_TTL, nx=True)
-    if claimed:
-        await q.enqueue_async(db, q.job_fields(repo, year, enqueued_at=time.time()))
+    if await record.claim(position=depth + 1):  # two people pasting the same repo enqueue it once
+        await q.JOBS.add(db, q.job_fields(repo, year, enqueued_at=time.time()))
         await db.hincrby(m.stats_key(), "submitted", 1)
         await m.observe_async(db, "queue_depth", depth + 1)
         log.info("queued %s %s", repo, year)
-    return JSONResponse(await current(db, repo, year), status_code=202)
+    return JSONResponse(await record.current(), status_code=202)
 
 
 @app.get("/api/wrapped/{owner}/{name}")
 async def status(owner: str, name: str, req: Request, year: int = s.CURRENT_YEAR):
     repo, year = parse_repo(f"{owner}/{name}"), check_year(year)
-    return await current(req.app.state.db, repo, year)
+    return await Record(req.app.state.db, repo, year).current()
 
 
 def base_url(req: Request) -> str:
@@ -192,11 +180,6 @@ def share_target(owner: str, name: str, year: int, card: int = 0) -> tuple[str, 
     return parse_repo(f"{owner}/{name}"), check_year(year), card
 
 
-async def cached_report(db, repo: str, year: int) -> dict | None:
-    raw = await db.get(s.result_key(repo, year))
-    return json.loads(raw) if raw else None
-
-
 async def queue_render(req: Request, kind: str, repo: str, year: int, card: int = 0) -> str:
     """ready | rendering | limited | off. Rate limited per client IP, but only for new renders."""
     db = req.app.state.db
@@ -205,7 +188,7 @@ async def queue_render(req: Request, kind: str, repo: str, year: int, card: int 
     state = await media.state(db, repo, year, media.name_for(kind, card))
     if state != "missing":
         return state
-    if await cached_report(db, repo, year) is None:
+    if await Record(db, repo, year).report() is None:
         raise HTTPException(404, "That Wrapped isn't cached any more")
     key = f"wrapped:rl:render:{client_ip(req)}"
     cost = 5 if kind == "video" else 1
@@ -222,7 +205,7 @@ async def queue_render(req: Request, kind: str, repo: str, year: int, card: int 
 async def share(owner: str, name: str, year: int, card: int, req: Request):
     repo, year, card = share_target(owner, name, year, card)
     db = req.app.state.db
-    report = await cached_report(db, repo, year)
+    report = await Record(db, repo, year).report()
     image = None
     if report is not None:
         if media.enabled() and await media.state(db, repo, year, media.og_name(card)) == "ready":
@@ -266,8 +249,8 @@ async def video(owner: str, name: str, year: int, req: Request):
 async def metrics(req: Request):
     """Prometheus scrape target. Not routed publicly: the gateway only forwards /api/."""
     try:
-        await m.refresh_async(req.app.state.db, q.STREAM, q.GROUP, q.DEAD)
-        m.RENDER_QUEUE.set(await req.app.state.db.xlen(media.STREAM))
+        await m.refresh_async(req.app.state.db, q.JOBS.stream, q.JOBS.group, q.DEAD)
+        m.RENDER_QUEUE.set(await req.app.state.db.xlen(media.RENDERS.stream))
     except Exception as e:  # still serve process metrics if Dragonfly is down
         log.warning("metrics refresh failed: %s", e)
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

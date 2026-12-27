@@ -7,23 +7,24 @@ rule deletes the old ones.
 
 wrapped:renders   stream, consumer group "renderers": {kind: og|video, repo, year, card}
 wrapped:media:... set by the renderer once a file is uploaded (expires a day before the bucket does)
-wrapped:render:.. "queued or rendering", so the same file is never queued twice
+wrapped:render:.. "queued, rendering or waiting for a retry", so the same file is never queued twice
 """
 from __future__ import annotations
 
 import html
 from urllib.parse import quote, urlencode
 
+from . import queue as q
 from . import settings as s
 
-STREAM = "wrapped:renders"
-GROUP = "renderers"
-MAXLEN = 1000
+RENDERS = q.Queue("wrapped:renders", "renderers", 1000)
+MAX_ATTEMPTS = 2  # a video costs minutes of CPU, so one more try and that's it
+CLAIM_IDLE_MS = 10 * 60 * 1000  # a renderer that died mid-video leaves its job for another
 
 OG_SIZE = {"width": 1200, "height": 630}
 MAX_CARDS = 30
 VIDEO = "wrapped.mp4"
-PENDING_TTL = 15 * 60  # a render that died without clearing its flag frees the slot after this
+PENDING_TTL = 15 * 60  # from the last sign of life; longer than CLAIM_IDLE_MS, so a dead renderer's job keeps its slot
 
 
 def enabled() -> bool:
@@ -74,35 +75,18 @@ async def request(db, kind: str, repo: str, year: int, card: int = 0) -> bool:
         return False
     if not await db.set(pending_key(repo, year, name), "1", ex=PENDING_TTL, nx=True):
         return False
-    if not await db.exists(STREAM):  # Dragonfly came back empty: KEDA needs the group to see lag
-        await ensure_group(db)
-    await db.xadd(STREAM, job(kind, repo, year, card), maxlen=MAXLEN, approximate=True)
+    await RENDERS.add(db, job(kind, repo, year, card))
     return True
 
 
-def request_sync(db, kind: str, repo: str, year: int, card: int = 0) -> bool:
-    """request() for the worker's blocking client: queue a render once a Wrapped is final."""
-    name = name_for(kind, card)
-    if db.exists(ready_key(repo, year, name)):
-        return False
-    if not db.set(pending_key(repo, year, name), "1", ex=PENDING_TTL, nx=True):
-        return False
-    if not db.exists(STREAM):
-        try:
-            db.xgroup_create(STREAM, GROUP, id="0", mkstream=True)
-        except Exception as e:
-            if "BUSYGROUP" not in str(e):
-                raise
-    db.xadd(STREAM, job(kind, repo, year, card), maxlen=MAXLEN, approximate=True)
-    return True
+async def hold(db, repo: str, year: int, name: str) -> None:
+    """Keep the slot taken for another PENDING_TTL: a render is starting, or will be tried again."""
+    await db.set(pending_key(repo, year, name), "1", ex=PENDING_TTL)
 
 
-async def ensure_group(db) -> None:
-    try:
-        await db.xgroup_create(STREAM, GROUP, id="0", mkstream=True)
-    except Exception as e:
-        if "BUSYGROUP" not in str(e):
-            raise
+async def release(db, repo: str, year: int, name: str) -> None:
+    """The render is over, whatever came of it: from now on it can be asked for again."""
+    await db.delete(pending_key(repo, year, name))
 
 
 def describe(report: dict | None) -> str:

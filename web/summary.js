@@ -1,3 +1,5 @@
+import { element } from "./cards/kit.js";
+
 const WIDTH = 1080;
 const HEIGHT = 1350;
 const INK = "#160327";
@@ -89,7 +91,7 @@ function paintSummary(canvas, { repo, year }, stats) {
   ctx.fillText("and tag @mirceanton", 70, 1294);
 }
 
-export function summaryCard(identity, stats, element, caption) {
+export function summaryCard(identity, stats, caption) {
   const wrapper = element("div", "summary-content");
   const heading = element("h2", "sr-only", `${identity.repo} · ${identity.year} Homelab Wrapped`);
   const details = element("dl", "sr-only");

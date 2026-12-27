@@ -20,3 +20,9 @@ export function svg(markup) {
 
 // Rotate or scale around a point of the drawing (viewBox units), not the element's own box.
 export const at = (x, y) => ({ svgOrigin: `${x} ${y}` });
+// The same, set once in the markup: GSAP reads it as the element's origin. Use it when several tweens turn or
+// scale the same element, because passing svgOrigin again in every tween drifts.
+export const pivot = (x, y) => `data-svg-origin="${x} ${y}"`;
+
+// A tweenable value that redraws whenever it changes: tl.to(driven(0, draw), { v: 1 }).
+export const driven = (value, draw) => { draw(value); return { get v() { return value; }, set v(next) { value = next; draw(next); } }; };
