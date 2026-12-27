@@ -14,9 +14,9 @@ See `fixtures/*.json` for real examples.
 | `on_repeat[] {app, commits}` | apps you touched most | on repeat |
 | `most_bumped[] {app, commits}` | apps bots touched most | bot's favourites |
 | `top_deps[] {name, updates}` | names from bot commit subjects ("update X") | most played by the bot |
-| `apps.start / end / survivors / new / removed` | app counts on 1 Jan vs 31 Dec: ks.yaml dirs under `apps/` (helmrelease.yaml dirs only when there are no ks.yaml), one per name; `*-crds` dropped, `foo-operator` / `foo-instance` folded into `foo` | new releases / skipped tracks |
+| `apps.start / end / tried / survivors / new / removed` | app counts: `start` / `end` on 1 Jan and 31 Dec, `tried` = every app present at any point in the year (including ones added and removed mid-year, found in the year's commits), `new` = in `end` but not `start`, `removed` = tried but gone by 31 Dec. Apps are ks.yaml dirs under `apps/` (helmrelease.yaml dirs only when there are no ks.yaml), one per name; `*-crds` and namespace wrappers (`*-system`) dropped, a Kustomization nested in another app's folder is part of that app, and `foo-*` satellites (`foo-operator`, `foo-keys`...) fold into `foo` when it is deployed | new releases / skipped tracks |
 | `apps.rebuilt` | fewer than 30% of today's apps existed on 1 Jan, so treat "new" as "rebuilt" | "you rebuilt everything" |
-| `apps.new_sample[] / removed_sample[]` | up to 24 names each | logo walls |
+| `apps.new_sample[] / removed_sample[]` | up to 24 names each; removed ones sorted by your commits on them, most first | logo walls, DELETED stamps on on-repeat |
 | `night_owl.commits / pct / latest {time,date,subject}` | your commits 00:00 to 04:59 author-local time | night owl |
 | `peak {day, hour, commits}` | busiest weekday + hour slot | peak listening |
 | `busiest_month {month, commits}`, `months[12]`, `hours[24]` | your commits by month / hour | charts |

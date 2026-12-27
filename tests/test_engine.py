@@ -111,3 +111,23 @@ def test_latest_night_skips_dependency_bumps(tmp_path):
     assert r["night_owl"]["latest"]["time"] == "03:57"
     assert r["night_owl"]["latest"]["subject"].startswith("revert(maker)")
     assert r["personality"]["name"] == "The Night Owl SRE"
+
+
+def test_apps_that_came_and_went_mid_year(tmp_path):
+    repo = str(tmp_path)
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    commit(repo, ["apps/media/jellyfin/app.ks.yaml"], "Me", "2025-06-01T12:00:00+00:00")
+    # Added and removed within the year, with a satellite, a namespace wrapper and a nested sub-app.
+    commit(repo, ["apps/ai/litellm/app.ks.yaml", "apps/ai/litellm-keys/app.ks.yaml",
+                  "apps/metallb-system/app.ks.yaml", "apps/media/jellyfin/exporter/app.ks.yaml"],
+           "Me", "2026-02-01T12:00:00+00:00")
+    commit(repo, ["apps/ai/litellm/app.ks.yaml"], "Me", "2026-02-02T12:00:00+00:00")
+    for path in ("apps/ai/litellm", "apps/ai/litellm-keys", "apps/metallb-system"):
+        subprocess.run(["git", "-C", repo, "rm", "-rq", path], check=True)
+    commit(repo, ["apps/media/jellyfin/app.ks.yaml"], "Me", "2026-03-01T12:00:00+00:00")
+    r = report(repo, 2026)
+    apps = r["apps"]
+    assert apps["tried"] == 2 and apps["end"] == 1 and apps["removed"] == 1
+    assert apps["removed_sample"] == ["litellm"] and apps["new_sample"] == []
+    assert r["on_repeat"][0] == {"app": "litellm", "commits": 3}
+    assert {g["name"] for g in r["top_genres"]} == {"ai", "media"}

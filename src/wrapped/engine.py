@@ -91,29 +91,43 @@ def app_of(path: str) -> tuple[str, str] | None:
     return genre, app
 
 
-def apps_at(repo: str, rev: str) -> set[tuple[str, str]]:
-    if not rev:
-        return set()
-    files = git(repo, "ls-tree", "-r", "--name-only", rev).splitlines()
+def layout(files: list[str]) -> tuple[bool, bool]:
+    """How a repo declares its apps: (uses ks.yaml, keeps them under an apps/ folder)."""
     ks = [f for f in files if KS_RE.search(f)]
-    # Under an apps/ folder when the repo has one: cluster-level Kustomizations
-    # (cluster-apps.ks.yaml, bootstrap/, terraforms/) are not apps.
-    if any("apps" in f.split("/")[:-1] for f in ks):
-        ks = [f for f in ks if "apps" in f.split("/")[:-1]]
-    # HelmReleases only as a fallback: next to ks.yaml they are sub-charts (crds, control-plane...)
-    found = {app_of(f) for f in (ks or [f for f in files if HR_RE.search(f)])}
-    return {a for a in found if a}
+    return bool(ks), any("apps" in f.split("/")[:-1] for f in ks)
+
+
+def apps_in(files: list[str], how: tuple[bool, bool]) -> set[tuple[str, str]]:
+    uses_ks, apps_dir = how
+    if uses_ks:
+        # Under an apps/ folder when the repo has one: cluster-level Kustomizations
+        # (cluster-apps.ks.yaml, bootstrap/, terraforms/) are not apps.
+        picked = [f for f in files if KS_RE.search(f) and (not apps_dir or "apps" in f.split("/")[:-1])]
+    else:
+        # HelmReleases only as a fallback: next to ks.yaml they are sub-charts (crds, control-plane...)
+        picked = [f for f in files if HR_RE.search(f)]
+    return {a for a in map(app_of, picked) if a}
+
+
+def tree(repo: str, rev: str) -> list[str]:
+    return git(repo, "ls-tree", "-r", "--name-only", rev).splitlines() if rev else []
+
+
+def apps_at(repo: str, rev: str) -> set[tuple[str, str]]:
+    files = tree(repo, rev)
+    return apps_in(files, layout(files))
 
 
 def canonical_apps(names: set[str]) -> dict[str, str]:
-    """One name per app: drop CRD-only bundles, fold foo-operator / foo-instance into foo
-    when foo is deployed too (grafana-operator -> grafana)."""
+    """One name per app: drop CRD-only bundles and namespace wrappers (apps/metallb-system/app.ks.yaml),
+    and fold an app's satellites into it when it is deployed too: grafana-operator -> grafana,
+    litellm-keys -> litellm, kagent-cluster-doctor -> kagent."""
+    keep = {n for n in names if not n.endswith(("-crds", "-system"))}
     out = {}
-    for n in names:
-        if n.endswith("-crds"):
-            continue
-        base = re.sub(r"-(operator|instance)$", "", n)
-        out[n] = base if base in names else n
+    for n in keep:
+        parts = n.split("-")
+        base = next((b for b in ("-".join(parts[:i]) for i in range(1, len(parts))) if b in keep), n)
+        out[n] = base
     return out
 
 
@@ -173,8 +187,12 @@ def personality(night_pct: int, weekend_pct: int, bot_share: int, office_pct: in
 
 def report(repo: str, year: int, name: str | None = None) -> dict:
     commits = read_commits(repo, year)
-    start = apps_at(repo, rev_before(repo, f"{year}-01-01T00:00:00"))
-    end = apps_at(repo, rev_before(repo, f"{year + 1}-01-01T00:00:00"))
+    start_files = tree(repo, rev_before(repo, f"{year}-01-01T00:00:00"))
+    end_files = tree(repo, rev_before(repo, f"{year + 1}-01-01T00:00:00"))
+    how = layout(end_files) if end_files else layout(start_files)
+    start, end = apps_in(start_files, how), apps_in(end_files, how)
+    # Apps that came and went during the year only show up in the commits that added or removed them.
+    during = apps_in(sorted({f for c in commits for f in c["files"]}), how)
 
     bots = [c for c in commits if c["bot"]]
     ais = [c for c in commits if c["ai"]]
@@ -194,11 +212,17 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     office = sum(1 for c in mine if c["date"].weekday() < 5 and 9 <= c["date"].hour < 18)
 
     # Apps touched per commit, matched by name so layout changes don't break it
-    canon = canonical_apps({a for _, a in start | end})
+    # A Kustomization nested inside another app's folder (apps/media/jellyfin/exporter/) is part of it.
+    deployed = {a for _, a in start | end | during}
+    start, end, during = ({(ns, a) for ns, a in group if ns == a or ns not in deployed} for group in (start, end, during))
+    canon = canonical_apps({a for _, a in start | end | during})
     start = {(ns, canon[a]) for ns, a in start if a in canon}
     end = {(ns, canon[a]) for ns, a in end if a in canon}
+    during = {(ns, canon[a]) for ns, a in during if a in canon}
     app_names = set(canon)
-    ns_of = {a: ns for ns, a in end} | {a: ns for ns, a in start if a not in {x for _, x in end}}
+    ns_of = {}
+    for ns, a in [*during, *start, *end]:  # later wins: where it lives now, else where it was
+        ns_of[a] = ns
     touched_you, touched_bot, genre = collections.Counter(), collections.Counter(), collections.Counter()
     for c in commits:
         seen = set()
@@ -224,7 +248,11 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
             deps[m.group(1).rstrip(".,:").split("/")[-1].lower()] += 1
 
     start_names, end_names = {a for _, a in start}, {a for _, a in end}
-    new, gone = sorted(end_names - start_names), sorted(gone_ for gone_ in start_names - end_names)
+    tried = start_names | end_names | {a for _, a in during}
+    # Gone by the end of the year, including apps that came and went in between; the ones you
+    # spent the most commits on first.
+    new = sorted(end_names - start_names)
+    gone = sorted(tried - end_names, key=lambda a: (-touched_you[a], a))
     kept = start_names & end_names
     rebuilt = bool(start_names) and len(kept) < 0.3 * len(end_names)
 
@@ -253,7 +281,7 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
         "on_repeat": [{"app": a, "commits": n} for a, n in touched_you.most_common(6)],
         "most_bumped": [{"app": a, "commits": n} for a, n in touched_bot.most_common(5)],
         "top_deps": [{"name": d, "updates": n} for d, n in deps.most_common(5)],
-        "apps": {"start": len(start_names), "end": len(end_names), "survivors": len(kept),
+        "apps": {"start": len(start_names), "end": len(end_names), "tried": len(tried), "survivors": len(kept),
                  "new": len(new), "removed": len(gone), "rebuilt": rebuilt,
                  "new_sample": new[:24], "removed_sample": gone[:24]},
         "night_owl": {"commits": len(night), "pct": pct(len(night)),
