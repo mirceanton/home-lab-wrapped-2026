@@ -10,7 +10,7 @@ Run this from the repository root.
 python3 -m http.server 8080 --directory web
 ```
 
-The demos play fixture data without the API. Use `?demo=mirceanton_home-ops`, `?demo=bjw-s-labs_home-ops`, or `?demo=onedr0p_home-ops` for standard reports and `?demo=ai-sample` for the Mircea report with AI copy. [Standard demo](http://localhost:8080/?demo=mirceanton_home-ops) · [AI demo](http://localhost:8080/?demo=ai-sample)
+The demos play fixture data without the API. Use `?demo=mirceanton_home-ops`, `?demo=bjw-s-labs_home-ops`, or `?demo=onedr0p_home-ops` for standard reports and `?demo=ai-sample` for the Mircea report with an AI persona and AI captions, as cached before the library existed. [Standard demo](http://localhost:8080/?demo=mirceanton_home-ops) · [AI demo](http://localhost:8080/?demo=ai-sample)
 
 Use the left or right side of the story, the arrow buttons, or the arrow keys to navigate. Autoplay advances every five seconds until the summary. Use the center button to pause or resume. Reduced-motion mode starts paused and skips animated transitions. Share links such as `/?repo=owner/name&year=2026&card=3` open the repository's Wrapped automatically, starting at that card. The Share button in the header shares the card on screen as `/s/owner/name/2026/3`, served by the renderer so it has a link preview. It uses the native share sheet where available and copies the link elsewhere. The summary card's "Download video" fetches `/s/owner/name/2026/wrapped.mp4`. Neither is available for `?demo=` runs. `?render=png|video` is for the renderer: it hides the controls, adds a footer, and exposes `window.__wrapped`.
 
@@ -26,12 +26,12 @@ The [Git logo](https://git-scm.com/community/logos) is by Jason Long and is lice
 - `done` starts the story from `result`. `failed` stops polling and shows `error`. If GET returns `unknown`, the player submits the job once more. A second `unknown` shows an error. The player times out after five minutes, including the resubmission. Cancel stops the browser's requests.
 - The player surfaces JSON `detail` on HTTP errors, including 400, 404, 413, 429, 502, and 503.
 
-### Optional AI copy
+### Card copy
 
-- `ai.lines` supplies card captions by key. The keys are `total`, `top_artist`, `genres`, `on_repeat`, `bot_favourite`, `apps`, `night_owl`, `peak`, and `summary`.
-- `ai.persona.name` and `ai.persona.why` can replace the listening personality copy. `ai.genres` maps raw genre names to friendly display names, with the raw name shown underneath. Namespaces the AI copy doesn't name fall back to the pun list in `genres.js` (Arr-n-B, Alert Metal, Prompt-core...).
-- When the top artist is a bot, the card says where you placed and out of how many (`You came 2nd… Out of 2. 🏆`) instead of the `top_artist` caption. A Night Owl SRE without AI art gets the owl from the Short.
-- The player renders AI strings as plain text, capped at 140 characters each. Missing, empty, or non-string values fall back to the standard card content.
+- `copy` holds the captions (`copy.lines`) and genre names (`copy.genres`) picked from the handmade library in `src/wrapped/library.json`. Add or change lines there, not in the player.
+- `ai` fills what the library can't: `ai.persona.name` and `ai.persona.why` can replace the listening personality copy, and `ai.genres` names the namespaces the library doesn't know. The raw namespace always shows underneath.
+- Two captions have their own spot on the card. `You came 2nd. Out of 2. 🏆` becomes the staged two-line placing under a bot top artist, and `← late, or early?` sits next to the time of the latest-night commit. A Night Owl SRE without AI art gets the owl from the Short.
+- The player renders all of it as plain text, capped at 140 characters each. Missing, empty, or non-string values fall back to the standard card content.
 
 ## Container
 

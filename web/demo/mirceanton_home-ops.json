@@ -2,7 +2,7 @@
   "schema": 1,
   "repo": "mirceanton/home-ops",
   "year": 2026,
-  "generated_at": "2026-12-27T15:39:31+00:00",
+  "generated_at": "2026-12-27T16:45:42+00:00",
   "totals": {
     "commits": 4858,
     "bot_commits": 3339,
@@ -248,5 +248,25 @@
   "personality": {
     "name": "The Night Owl SRE",
     "why": "Your uptime beats your sleep time"
+  },
+  "copy": {
+    "lines": {
+      "total": "Your keyboard was involved in 1,519 of them",
+      "top_artist": "Your top artist doesn't have hands",
+      "genres": "Your namespaces, remastered",
+      "on_repeat": "litellm got 131 commits. Then `kubectl delete`.",
+      "bot_favourite": "renovate releases more often than you do laundry",
+      "apps": "Your cluster has a higher turnover than a call centre",
+      "night_owl": "\u2190 late, or early?",
+      "peak": "Monday at 23:00 is change window. Unofficially.",
+      "summary": "Same time next year. Different apps."
+    },
+    "genres": {
+      "ai": "Prompt-core",
+      "downloads": "Arr-n-B",
+      "media": "Stream-pop",
+      "monitoring-system": "Alert Metal",
+      "youtube": "Vlog Trap"
+    }
   }
 }

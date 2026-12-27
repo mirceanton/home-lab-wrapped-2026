@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import sys
 
+from . import library
 from .engine import report
 
 
@@ -13,7 +14,9 @@ def main() -> None:
     ap.add_argument("--year", type=int, default=dt.date.today().year)
     ap.add_argument("--name")
     a = ap.parse_args()
-    json.dump(report(a.repo, a.year, a.name), sys.stdout, indent=2)
+    result = report(a.repo, a.year, a.name)
+    result["copy"] = library.write(result)
+    json.dump(result, sys.stdout, indent=2)
     print()
 
 

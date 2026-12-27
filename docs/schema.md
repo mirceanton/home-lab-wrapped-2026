@@ -26,6 +26,18 @@ See `fixtures/*.json` for real examples.
 
 Nullable: `apps`, `you.name`, `night_owl.latest`, `peak`, `peak_hour`, `busiest_month` (empty year, except `apps`).
 
+## `copy` block
+
+Added by the worker (and the CLI) after the stats, from the handmade library in `src/wrapped/library.json`.
+Each slot has a few options; the repo and year decide which one shows, so a re-run says the same thing.
+The words are ours but the names in them come from the repo, so render as text only here too.
+Reports cached before the library existed don't have it.
+
+| Field | Meaning |
+|---|---|
+| `copy.lines.{total, top_artist, genres, on_repeat, bot_favourite, apps, night_owl, peak, summary}` | one caption per card, each ≤ 140 chars; missing when no line fits the numbers. Backticks mark code |
+| `copy.genres {raw: friendly}` | genre names for `top_genres[].name`; missing for namespaces the library doesn't know |
+
 ## Optional `ai` block
 
 Present only when the worker has an LLM key configured and the call succeeded. Every string is
@@ -38,5 +50,5 @@ the deterministic fields when a key is missing.
 | `ai.persona.art {palette, shapes, motion}` | emblem recipe from `LLM_ART_MODEL`, validated by `enrich.clean_art`, drawn by `web/art.js` |
 | `art_status` | `pending` while the worker is still generating the art, then `done` or `failed`; absent when art is off |
 | `art_model` | Model that drew the persona art (`LLM_ART_MODEL`); absent when art is off |
-| `ai.lines.{total, top_artist, genres, on_repeat, bot_favourite, apps, night_owl, peak, summary}` | one caption per card, each ≤ 140 chars, any may be missing |
-| `ai.genres {raw: friendly}` | display names for `top_genres[].name` |
+| `ai.genres {raw: friendly}` | genre names for the namespaces missing from `copy.genres` |
+| `ai.lines` | captions; only in reports cached before `copy` existed |

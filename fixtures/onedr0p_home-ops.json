@@ -2,74 +2,84 @@
   "schema": 1,
   "repo": "onedr0p/home-ops",
   "year": 2026,
-  "generated_at": "2026-12-05T00:07:46+00:00",
+  "generated_at": "2026-12-27T16:45:41+00:00",
   "totals": {
-    "commits": 2609,
-    "bot_commits": 1796,
-    "human_commits": 813,
+    "commits": 2779,
+    "bot_commits": 1922,
+    "ai_commits": 0,
+    "human_commits": 857,
     "bot_share": 69,
     "authors": 8
   },
   "you": {
     "name": "Devin Buhl",
-    "commits": 800,
-    "active_days": 221,
+    "commits": 844,
+    "active_days": 233,
     "longest_streak": 15
   },
   "top_artists": [
     {
       "name": "bot-ross[bot]",
       "commits": 1432,
-      "bot": true
+      "bot": true,
+      "ai": false
     },
     {
       "name": "Devin Buhl",
-      "commits": 800,
-      "bot": false
+      "commits": 844,
+      "bot": false,
+      "ai": false
     },
     {
       "name": "renovate[bot]",
-      "commits": 364,
-      "bot": true
+      "commits": 490,
+      "bot": true,
+      "ai": false
     },
     {
       "name": "Steven Kreitzer",
       "commits": 7,
-      "bot": false
+      "bot": false,
+      "ai": false
     },
     {
       "name": "Bogdan",
       "commits": 2,
-      "bot": false
+      "bot": false,
+      "ai": false
     }
   ],
   "top_artist_is_bot": true,
   "top_genres": [
     {
+      "name": "default",
+      "commits": 631
+    },
+    {
       "name": "o11y",
-      "commits": 172
+      "commits": 208
     },
     {
       "name": "kube-system",
-      "commits": 105
+      "commits": 122
     },
     {
       "name": "kritika-system",
-      "commits": 92
-    },
-    {
-      "name": "observability",
-      "commits": 88
+      "commits": 94
     },
     {
       "name": "network",
-      "commits": 78
+      "commits": 88
     }
   ],
   "on_repeat": [
     {
       "app": "kritika",
-      "commits": 92
+      "commits": 94
+    },
+    {
+      "app": "victoria-metrics",
+      "commits": 53
     },
     {
       "app": "kopiur",
@@ -77,19 +87,15 @@
     },
     {
       "app": "rook-ceph",
-      "commits": 42
+      "commits": 40
     },
     {
-      "app": "victoria-metrics",
-      "commits": 42
+      "app": "qbittorrent",
+      "commits": 37
     },
     {
-      "app": "volsync",
-      "commits": 31
-    },
-    {
-      "app": "cilium",
-      "commits": 27
+      "app": "qui",
+      "commits": 35
     }
   ],
   "most_bumped": [
@@ -99,19 +105,19 @@
     },
     {
       "app": "tuppr",
-      "commits": 122
+      "commits": 124
+    },
+    {
+      "app": "home-assistant",
+      "commits": 89
+    },
+    {
+      "app": "konflate",
+      "commits": 73
     },
     {
       "app": "miroir",
-      "commits": 68
-    },
-    {
-      "app": "kopiur",
-      "commits": 61
-    },
-    {
-      "app": "kritika",
-      "commits": 45
+      "commits": 69
     }
   ],
   "top_deps": [
@@ -129,56 +135,72 @@
     },
     {
       "name": "miroir",
-      "updates": 68
+      "updates": 69
     },
     {
       "name": "kopiur",
-      "updates": 60
+      "updates": 63
     }
   ],
   "apps": {
-    "start": 43,
-    "end": 45,
-    "survivors": 30,
-    "new": 15,
-    "removed": 13,
+    "start": 60,
+    "end": 64,
+    "tried": 96,
+    "survivors": 45,
+    "new": 19,
+    "removed": 32,
     "rebuilt": false,
     "new_sample": [
+      "agregarr",
+      "brrpolice",
       "ceph-csi-drivers",
+      "chaski",
+      "cleanrr",
       "cloudnative-pg",
       "drm-exporter",
-      "gatus-sidecar",
-      "grafana-operator",
       "gvisor",
       "kopiur",
       "kritika",
+      "memini",
       "miroir",
-      "onepassword-connect",
-      "plugin",
+      "miru",
       "prometheus-adapter",
-      "prometheus-operator-crds",
+      "sabnzbd",
       "talos-logs-relay",
+      "thelounge",
+      "unifi-mcp",
       "victoria-metrics"
     ],
     "removed_sample": [
+      "volsync",
+      "kube-prometheus-stack",
+      "victoria-logs",
+      "zigbee",
+      "flux-instance",
+      "tautulli",
+      "konflate",
+      "deduparr",
+      "kopia",
+      "seasonpackerr",
+      "nzbget",
+      "unpoller",
+      "biohazard",
+      "crowdsec",
+      "mosquitto",
       "csi-driver-nfs",
       "fluent-bit",
-      "flux-instance",
-      "gatus",
-      "grafana",
+      "generic-device-plugin",
+      "notifier",
+      "chorus",
       "keda",
-      "kopia",
-      "kube-prometheus-stack",
-      "onepassword",
-      "openebs",
-      "unpoller",
-      "victoria-logs",
-      "volsync"
+      "opengist",
+      "decluttarr",
+      "dufs"
     ]
   },
   "night_owl": {
     "commits": 12,
-    "pct": 2,
+    "pct": 1,
     "latest": {
       "time": "04:56",
       "date": "15 Oct",
@@ -188,9 +210,9 @@
   "peak": {
     "day": "Sunday",
     "hour": 10,
-    "commits": 23
+    "commits": 25
   },
-  "peak_hour": 10,
+  "peak_hour": 8,
   "busiest_month": {
     "month": "November",
     "commits": 111
@@ -207,7 +229,7 @@
     40,
     111,
     111,
-    3
+    47
   ],
   "hours": [
     1,
@@ -216,21 +238,21 @@
     3,
     7,
     22,
+    37,
+    71,
+    85,
+    78,
+    83,
+    63,
+    47,
+    47,
+    36,
+    27,
+    33,
+    45,
     34,
-    68,
-    78,
-    74,
-    78,
-    62,
-    46,
     43,
-    35,
-    25,
-    26,
-    44,
     32,
-    41,
-    31,
     31,
     15,
     3
@@ -239,5 +261,23 @@
   "personality": {
     "name": "The Tinkerer",
     "why": "No pattern, just vibes and kubectl"
+  },
+  "copy": {
+    "lines": {
+      "total": "Well, \u201cyou\u201d is doing a lot of work here\u2026",
+      "top_artist": "You came 2nd. Out of 8. \ud83c\udfc6",
+      "genres": "Your namespaces, remastered",
+      "on_repeat": "94 commits to kritika. It was fine after 3.",
+      "bot_favourite": "124 bumps for kube-prometheus-stack. Nobody asked what changed.",
+      "night_owl": "\u2190 late, or early?",
+      "peak": "Sunday, 10:00. Set your alerts accordingly.",
+      "summary": "Works on my cluster"
+    },
+    "genres": {
+      "default": "Default Disco",
+      "o11y": "Prom Punk",
+      "kube-system": "Etcd-tronica",
+      "network": "Ingressive Rock"
+    }
   }
 }

@@ -18,6 +18,7 @@ import redis
 from prometheus_client import start_http_server
 
 from . import enrich as llm
+from . import library
 from . import media
 from . import metrics as m
 from . import settings as s
@@ -105,6 +106,8 @@ def run_job(db: redis.Redis, repo: str, year: int) -> None:
         m.PHASE.labels(phase="stats").observe(time.monotonic() - t1)
         set_status(db, repo, year, "running", s.JOB_TTL, step="writing")
         t2 = time.monotonic()
+        result["copy"] = library.write(result)
+        llm.note_misses(result, db)
         ai = llm.enrich(result, db)
         m.PHASE.labels(phase="captions").observe(time.monotonic() - t2)
         if ai:
