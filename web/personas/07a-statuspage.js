@@ -1,11 +1,10 @@
-import { C, box, cut, display, mono } from "./kit.js";
+import { C, box, cut, display, mono, pivot } from "./kit.js";
 
 // A status page where the services have the odd bad day and only one row is in real trouble: you.
 const BARS = 40, X = 4, W = 152; // service rows
 const MINE = 30, MX = 38, MW = 118; // your row
 const BAD = { 0: { 23: C.orange }, 1: { 9: C.pink, 10: C.orange, 31: C.orange }, 2: { 17: C.orange } }; // pods have off days
 const UPTIME = ["99.8%", "98.1%", "99.9%"];
-const pivot = (x, y) => `data-svg-origin="${x} ${y}"`; // GSAP reads the origin to scale and turn around from here
 
 const row = (name, i) => {
   const y = i * 20 - 6, step = W / BARS;

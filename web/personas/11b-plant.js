@@ -1,4 +1,4 @@
-import { C, at, box, mono, cut } from "./kit.js";
+import { C, at, box, mono, cut, driven } from "./kit.js";
 
 // Five potted plants, one watering can, one favourite. It grows off the top of the picture while the can floats over the ones it ignores.
 const FLOOR = 95, SOIL = 71, HERO = 80;
@@ -9,7 +9,6 @@ const TALL = 112;
 const DEAD = "#a07c4a";
 
 const fit = (text, wide, max) => Math.min(max, wide / (text.length * 0.6));
-const driven = (value, draw) => { draw(value); return { get v() { return value; }, set v(next) { value = next; draw(next); } }; };
 const mix = (a, b, t) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("");
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const pop = (v) => { const t = clamp(v) - 1; return clamp(v) === 0 ? 0 : 1 + 2.7 * t * t * t + 1.7 * t * t; }; // back.out

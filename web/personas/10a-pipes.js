@@ -1,4 +1,4 @@
-import { C, at, box, mono } from "./kit.js";
+import { C, at, box, mono, driven } from "./kit.js";
 
 // Pipes snap together, a valve opens, packets rush through, and one joint starts dripping. The bucket is for packet loss.
 const TOP = -38, LOW = 16, R = (LOW - TOP) / 2, BEND = 125; // centre lines of the two runs, and where they turn
@@ -7,9 +7,6 @@ const START = -34; // both runs leave the card on the left
 const LABELS = ["SYN", "ACK", "DNS", "GET", "ACK", "404", "SYN", "DNS", "ACK", "GET", "RST", "DNS", "ACK", "SYN"];
 const FILLS = [C.lime, C.paper, C.orange, C.lime, C.paper, C.pink];
 const GAP = 42;
-
-// A number that GSAP can tween and that redraws something every time it changes.
-const driven = (value, draw) => { draw(value); return { get v() { return value; }, set v(next) { value = next; draw(next); } }; };
 
 // Point and direction at a distance along the pipe.
 const along = (d) => {

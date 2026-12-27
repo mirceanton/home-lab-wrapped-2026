@@ -1,8 +1,7 @@
-import { C, box, display, mono } from "./kit.js";
+import { C, box, display, mono, pivot } from "./kit.js";
 
 // The self-hosted model is asked about the outage. It caused the outage.
 const LINES = ["You’re", "absolutely", "right!"], BLUE = "#35b4f5", BUBBLE = "#e6d8f7";
-const pivot = (x, y) => `data-svg-origin="${x} ${y}"`; // GSAP reads the origin to scale and turn around from here
 const drop = (x, y, k) => `<path class="drop" ${pivot(x, y - 5 * k)} d="M${x} ${y - 5 * k}C${x + 1.4 * k} ${y - 2.4 * k} ${x + 3 * k} ${y - k} ${x + 3 * k} ${y + k}A${3 * k} ${3 * k} 0 0 1 ${x - 3 * k} ${y + k}C${x - 3 * k} ${y - k} ${x - 1.4 * k} ${y - 2.4 * k} ${x} ${y - 5 * k}Z" fill="${BLUE}"/>`;
 const typed = (text) => [...text].map((c) => `<tspan class="ch">${c}</tspan>`).join("");
 

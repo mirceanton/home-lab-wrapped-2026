@@ -1,8 +1,7 @@
-import { C, box, mono } from "./kit.js";
+import { C, box, mono, pivot } from "./kit.js";
 
 // Two eyes follow a graph like it is a tennis match. Then the line leaves the chart, right between them.
 const EYES = [[34, -6], [126, -6]], R = 30, LID = "#f59a4a";
-const pivot = (x, y) => `data-svg-origin="${x} ${y}"`; // GSAP reads the origin to scale and turn around from here
 const BASE = 76, BREAK = 73, PEAK = [81, -47];
 // The calm part: small, believable noise. Then the spike.
 const CALM = Array.from({ length: 44 }, (_, i) => { const x = -6 + (i / 43) * (BREAK + 6); return [x, BASE + 2.2 * Math.sin(x / 5.5) + 1.5 * Math.sin(x / 2.3 + 1) - 0.03 * x]; });

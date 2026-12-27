@@ -1,4 +1,4 @@
-import { C, at, box, cut, mono, display } from "./kit.js";
+import { C, at, box, cut, mono, display, driven } from "./kit.js";
 
 // git log --oneline, all the way down. A tally keeps count of the wips, and the log comes to rest on one of them.
 const LOG = [
@@ -14,7 +14,6 @@ const ROW = 16.3, SIZE = 12.6, TOP = -34, BODY = -18, BOTTOM = 97; // terminal, 
 const REST = BODY + 4 * ROW; // where that line comes to rest (top of the row)
 const COMMAND = "git log --oneline";
 const word = (data) => cut(data.message, 12);
-const driven = (value, draw) => { draw(value); return { get v() { return value; }, set v(next) { value = next; draw(next); } }; };
 
 const line = ([hash, message], i, colours) =>
   mono(2, BODY + i * ROW + 12.4, SIZE, hash, colours[0]) + mono(63, BODY + i * ROW + 12.4, SIZE, message, colours[1]);
