@@ -246,6 +246,7 @@ export function buildCards(report, identity) {
   if (apps?.rebuilt === true || positive(apps?.new) || positive(apps?.removed)) {
     const stats = element("dl", "app-grid");
     for (const [title, value] of [
+      ["Tried this year", apps.tried],
       [apps.rebuilt ? "New or rebuilt" : "New releases", apps.new],
       ["Skipped tracks", apps.removed],
       [apps.rebuilt ? "Survived the rebuild" : "Kept on rotation", apps.survivors],

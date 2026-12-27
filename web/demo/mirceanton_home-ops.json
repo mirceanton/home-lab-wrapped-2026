@@ -2,7 +2,7 @@
   "schema": 1,
   "repo": "mirceanton/home-ops",
   "year": 2026,
-  "generated_at": "2026-12-27T14:42:32+00:00",
+  "generated_at": "2026-12-27T14:49:10+00:00",
   "totals": {
     "commits": 4857,
     "bot_commits": 3338,
@@ -34,60 +34,64 @@
   "top_artist_is_bot": true,
   "top_genres": [
     {
+      "name": "ai",
+      "commits": 417
+    },
+    {
       "name": "downloads",
-      "commits": 304
+      "commits": 345
     },
     {
       "name": "media",
-      "commits": 236
+      "commits": 324
     },
     {
       "name": "monitoring-system",
-      "commits": 178
+      "commits": 264
     },
     {
       "name": "network-system",
-      "commits": 105
-    },
-    {
-      "name": "home-automation",
-      "commits": 94
+      "commits": 143
     }
   ],
   "on_repeat": [
+    {
+      "app": "litellm",
+      "commits": 131
+    },
     {
       "app": "firefly",
       "commits": 89
     },
     {
       "app": "hermes",
-      "commits": 72
+      "commits": 79
+    },
+    {
+      "app": "homer",
+      "commits": 69
     },
     {
       "app": "immich",
       "commits": 60
     },
     {
-      "app": "grafana",
-      "commits": 59
-    },
-    {
       "app": "kube-prometheus-stack",
       "commits": 55
-    },
-    {
-      "app": "navidrome",
-      "commits": 50
     }
   ],
   "most_bumped": [
+    {
+      "app": "renovate",
+      "commits": 561
+    },
     {
       "app": "kube-prometheus-stack",
       "commits": 233
     },
     {
       "app": "hermes",
-      "commits": 132
+      "commits": 134
     },
     {
       "app": "modelhub",
@@ -96,10 +100,6 @@
     {
       "app": "home-assistant",
       "commits": 107
-    },
-    {
-      "app": "hermano",
-      "commits": 96
     }
   ],
   "top_deps": [
@@ -125,11 +125,12 @@
     }
   ],
   "apps": {
-    "start": 9,
+    "start": 7,
     "end": 86,
+    "tried": 176,
     "survivors": 2,
     "new": 84,
-    "removed": 7,
+    "removed": 90,
     "rebuilt": true,
     "new_sample": [
       "agentgateway",
@@ -158,13 +159,30 @@
       "firefly"
     ],
     "removed_sample": [
-      "coredns",
-      "ingress-nginx",
-      "kubelet-csr-approver",
+      "litellm",
+      "homer",
+      "librechat",
+      "llmkube",
+      "harness",
+      "penpot",
+      "paperless",
+      "kagent",
+      "mikrotik-exporter",
+      "booklore",
       "metallb",
-      "minio",
-      "reflector",
-      "tf-controller"
+      "1password-connect",
+      "renovate",
+      "actions-runners",
+      "ipmi-exporter",
+      "sure",
+      "searxng",
+      "nvidia",
+      "arr-hub",
+      "whisper",
+      "dagu",
+      "speedtest-exporter",
+      "buildkit",
+      "descheduler"
     ]
   },
   "night_owl": {
