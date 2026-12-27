@@ -236,7 +236,9 @@ def replay(start: dict[str, str],
         # new folder may be one of the few that already use the new layout.
         now = {a for apps in found for _, a in apps}
         new_names = renames(before - now, now - before, c, live) if before - now and now - before else {}
-        left |= dict.fromkeys(before - now - new_names.keys(), c["sha"])
+        for app in before - now - new_names.keys():
+            left.pop(app, None)  # it left again: keep them in the order they last left
+            left[app] = c["sha"]
         for old, new in new_names.items():
             renamed = {k: new if v == old else v for k, v in renamed.items() if k != new} | {old: new}
         before = now

@@ -147,7 +147,7 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
                 touched_you[app] += 1
                 genre[apps.genre(app)] += 1
         if not c["bot"] and c["author"] == you:
-            focus.update({t for app in seen if (t := theme_of(apps.genre(app)))})
+            focus.update(sorted({t for app in seen if (t := theme_of(apps.genre(app)))}))
 
     deps = collections.Counter()
     for c in bots:

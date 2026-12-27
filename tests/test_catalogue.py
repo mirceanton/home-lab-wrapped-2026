@@ -136,3 +136,12 @@ def test_moved_to_an_unknown_layout():
     c = year({**ks("media/plex"), **old}, {**rm(old), **{f"modules/platform/{a}.tf": a for a in names[1:]}})
     assert not c.known and c.start == c.end == c.gone == c.moved == set()
     assert c.apps_of(["apps/media/plex/ks.yaml"]) == set()
+
+
+def test_an_app_left_when_the_last_of_its_names_did():
+    """Leaving with a crowd, coming back and being uninstalled is uninstalling, whatever the hash seed."""
+    satellites = ks("ai/grafana", *(f"ai/grafana-{x}" for x in "abcdefgh"))
+    crowd = ks("media/plex", "media/sonarr", "media/radarr", "media/lidarr", "media/bazarr")
+    c = year({**ks("ai/ollama"), **satellites, **crowd}, rm({**satellites, **crowd}), ks("ai/grafana-c"), rm(ks("ai/grafana-c")))
+    assert "grafana" in {a.split("-")[0] for a in c.gone}
+    assert c.moved == {"plex", "sonarr", "radarr", "lidarr", "bazarr"}
