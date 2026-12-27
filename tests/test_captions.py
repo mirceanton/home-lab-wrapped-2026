@@ -1,18 +1,40 @@
+from wrapped import enrich as llm
 from wrapped.enrich import _clean
 
-
-def test_long_caption_is_cut_back_to_a_whole_sentence():
-    line = "Renovate bumped renovate-operator 182 times. " + "That is not maintenance, that is a lifestyle. " * 3
-    assert _clean(line, 140, trim=True) == ("Renovate bumped renovate-operator 182 times. "
-                                            "That is not maintenance, that is a lifestyle. "
-                                            "That is not maintenance, that is a lifestyle.")
+REPORT = {"repo": "a/b", "year": 2026, "top_genres": [{"name": "media"}, {"name": "nextcloud"}]}
 
 
-def test_long_caption_without_a_sentence_break_is_still_dropped():
-    assert _clean("x" * 200, 140, trim=True) is None
-    assert _clean("Short line. " + "y" * 200, 140, trim=True) is None
+def test_clean_drops_what_does_not_fit():
+    assert _clean("x" * 200, 140) is None
+    assert _clean("see evil.com", 140) is None
+    assert _clean("Sunday at 10 AM, 23 commits.", 140) == "Sunday at 10 AM, 23 commits."
 
 
-def test_short_caption_is_untouched():
-    assert _clean("Sunday at 10 AM, 23 commits. Church for the GitOps devout.", 140, trim=True) == \
-        "Sunday at 10 AM, 23 commits. Church for the GitOps devout."
+def test_the_llm_only_names_what_the_library_does_not_know(monkeypatch):
+    asked = {}
+
+    def chat(db, kind, model, system, user, *rest):
+        asked["user"] = user
+        return {"persona": {"name": "The Tester", "why": "Tests"},
+                "genres": {"media": "Ignored", "nextcloud": "Cloud Rap", "made-up": "Ignored"}}
+
+    monkeypatch.setattr(llm, "_chat", chat)
+    ai = llm.enrich(REPORT, None)
+    assert '"name_these": ["nextcloud"]' in asked["user"]
+    assert ai["genres"] == {"nextcloud": "Cloud Rap"} and ai["persona"]["name"] == "The Tester"
+    assert "lines" not in ai
+
+
+def test_misses_are_counted_without_the_repo_and_never_raise():
+    class Db:
+        calls = []
+
+        def zincrby(self, *a):
+            self.calls.append(a)
+
+        def zremrangebyrank(self, *a):
+            pass
+
+    llm.note_misses(REPORT, Db())
+    assert Db.calls == [(llm.MISSES, 1, "nextcloud")]
+    llm.note_misses(REPORT, None)

@@ -2,45 +2,51 @@
   "schema": 1,
   "repo": "bjw-s-labs/home-ops",
   "year": 2026,
-  "generated_at": "2026-12-05T00:07:44+00:00",
+  "generated_at": "2026-12-27T16:45:41+00:00",
   "totals": {
-    "commits": 3464,
-    "bot_commits": 2773,
-    "human_commits": 691,
+    "commits": 3787,
+    "bot_commits": 3039,
+    "ai_commits": 0,
+    "human_commits": 748,
     "bot_share": 80,
     "authors": 8
   },
   "you": {
     "name": "Bernd Schorgers",
-    "commits": 664,
-    "active_days": 194,
+    "commits": 690,
+    "active_days": 205,
     "longest_streak": 17
   },
   "top_artists": [
     {
       "name": "renovate[bot]",
-      "commits": 2155,
-      "bot": true
+      "commits": 2421,
+      "bot": true,
+      "ai": false
     },
     {
       "name": "Bernd Schorgers",
-      "commits": 664,
-      "bot": false
+      "commits": 690,
+      "bot": false,
+      "ai": false
     },
     {
       "name": "lab-assistant[bot]",
       "commits": 618,
-      "bot": true
+      "bot": true,
+      "ai": false
     },
     {
       "name": "agent-smith",
-      "commits": 23,
-      "bot": false
+      "commits": 54,
+      "bot": false,
+      "ai": false
     },
     {
       "name": "bjw-s",
       "commits": 1,
-      "bot": false
+      "bot": false,
+      "ai": false
     }
   ],
   "top_artist_is_bot": true,
@@ -51,25 +57,33 @@
     },
     {
       "name": "downloads",
-      "commits": 186
+      "commits": 193
+    },
+    {
+      "name": "ai",
+      "commits": 158
     },
     {
       "name": "media",
-      "commits": 114
+      "commits": 136
     },
     {
       "name": "observability",
       "commits": 95
-    },
-    {
-      "name": "dev",
-      "commits": 77
     }
   ],
   "on_repeat": [
     {
       "app": "forgejo",
-      "commits": 76
+      "commits": 77
+    },
+    {
+      "app": "kanidm",
+      "commits": 26
+    },
+    {
+      "app": "hermes",
+      "commits": 24
     },
     {
       "app": "karakeep",
@@ -82,118 +96,111 @@
     {
       "app": "bambuddy",
       "commits": 24
-    },
-    {
-      "app": "paperless",
-      "commits": 23
-    },
-    {
-      "app": "envoy-gateway",
-      "commits": 23
     }
   ],
   "most_bumped": [
     {
       "app": "renovate-operator",
-      "commits": 182
+      "commits": 190
     },
     {
       "app": "kube-prometheus-stack",
-      "commits": 172
-    },
-    {
-      "app": "searxng",
-      "commits": 109
+      "commits": 181
     },
     {
       "app": "forgejo",
-      "commits": 108
+      "commits": 146
     },
     {
-      "app": "karakeep",
-      "commits": 70
+      "app": "searxng",
+      "commits": 122
+    },
+    {
+      "app": "litellm",
+      "commits": 79
     }
   ],
   "top_deps": [
     {
       "name": "kube-prometheus-stack",
-      "updates": 150
+      "updates": 155
     },
     {
       "name": "renovate-operator",
-      "updates": 126
+      "updates": 128
     },
     {
       "name": "searxng",
-      "updates": 104
+      "updates": 116
     },
     {
       "name": "doco-cd",
-      "updates": 89
+      "updates": 97
     },
     {
       "name": "forgejo-runner",
-      "updates": 71
+      "updates": 81
     }
   ],
   "apps": {
-    "start": 76,
-    "end": 89,
-    "survivors": 48,
-    "new": 41,
-    "removed": 28,
+    "start": 74,
+    "end": 81,
+    "tried": 134,
+    "survivors": 46,
+    "new": 35,
+    "removed": 53,
     "rebuilt": false,
     "new_sample": [
       "agentgateway",
       "bambuddy",
+      "bindery",
       "bonob",
       "bookboss",
-      "cert-manager-webhook-ovh",
+      "bookorbit",
       "chaski",
       "cliproxyapi",
       "cloudnative-pg",
-      "collector",
       "flux-mcp",
       "forgejo",
-      "forgejo-runner",
       "gatus",
-      "grafana-mcp",
-      "grafana-operator",
       "gvisor",
       "hermes",
-      "home-assistant-mcp",
       "jellyfin",
-      "kanidm-operator",
       "kguardian",
       "konflate",
       "kopiur",
-      "kritika"
+      "kritika",
+      "kubectl-mcp",
+      "kubesearch-mcp",
+      "mailkeep",
+      "maintainerr",
+      "miniflux"
     ],
     "removed_sample": [
-      "actions-runner-controller",
-      "argus",
-      "arrem-sync",
-      "bichon",
-      "cloudflare",
-      "cloudflared",
-      "cross-seed",
-      "emby",
-      "esphome",
-      "fluent-bit",
+      "kanidm",
+      "litellm",
       "freshrss",
-      "grafana",
-      "headlamp",
-      "keda",
-      "ksgate",
-      "mailbackup",
-      "mumc",
-      "opencloud",
-      "openebs",
+      "frigate",
+      "memini",
+      "towonel-agent",
+      "webhook",
+      "kopia",
+      "open-webui",
+      "booklore",
+      "toolhive",
+      "volsync",
+      "argus",
+      "ha-mcp",
+      "newt",
+      "emby",
       "publish-k8s-schemas",
-      "rook-ceph",
-      "spegel",
+      "bichon",
+      "llmkube",
+      "pangolin-operator",
+      "esphome",
+      "openebs",
       "spoolman",
-      "tqm"
+      "memory-mcp"
     ]
   },
   "night_owl": {
@@ -204,7 +211,7 @@
   "peak": {
     "day": "Tuesday",
     "hour": 11,
-    "commits": 16
+    "commits": 17
   },
   "peak_hour": 9,
   "busiest_month": {
@@ -223,7 +230,7 @@
     39,
     58,
     25,
-    0
+    26
   ],
   "hours": [
     0,
@@ -233,20 +240,20 @@
     0,
     2,
     0,
-    31,
-    45,
-    78,
-    55,
+    32,
+    46,
+    82,
     58,
-    29,
-    54,
-    52,
     60,
-    39,
+    33,
+    55,
+    54,
+    65,
+    40,
     10,
     14,
     48,
-    43,
+    45,
     34,
     12,
     0
@@ -255,5 +262,24 @@
   "personality": {
     "name": "The Delegator",
     "why": "Bots wrote 80% of the history. You just approve PRs"
+  },
+  "copy": {
+    "lines": {
+      "total": "Your keyboard was involved in 690 of them",
+      "top_artist": "Your top artist doesn't have hands",
+      "genres": "By your own commits",
+      "on_repeat": "You left GitHub. This repo didn't.",
+      "bot_favourite": "155 bumps for kube-prometheus-stack. Nobody asked what changed.",
+      "night_owl": "In bed by midnight... Show-off.",
+      "peak": "Peak productivity, wrong repo",
+      "summary": "Same time next year. Different apps."
+    },
+    "genres": {
+      "selfhosted": "Localhost Lo-fi",
+      "downloads": "Arr-n-B",
+      "ai": "Hallucination House",
+      "media": "Buffering Blues",
+      "observability": "Alert Metal"
+    }
   }
 }

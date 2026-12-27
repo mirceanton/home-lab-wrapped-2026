@@ -1,5 +1,4 @@
 import { fallbackArt, renderArt } from "./art.js";
-import { genrePun } from "./genres.js";
 import { summaryCard } from "./summary.js";
 
 const numbers = new Intl.NumberFormat("en-US");
@@ -114,7 +113,8 @@ function appSamples(items, title) {
 
 export function buildCards(report, identity) {
   const { repo, year } = identity;
-  const { totals, you, apps, peak, personality, ai } = report;
+  // copy: picked from the handmade library. ai: what the library had no answer for. Both are plain text.
+  const { totals, you, apps, peak, personality, ai, copy: library } = report;
   const cards = [];
   const add = (theme, name, ...content) => {
     const node = element("article", `card ${theme}`);
@@ -122,9 +122,14 @@ export function buildCards(report, identity) {
     cards.push({ theme, name, node });
   };
   const eyebrow = (text) => element("p", "eyebrow", text);
-  const copy = (text) => element("p", "copy", text);
+  const copy = (text) => {
+    const node = element("p", "copy");
+    text.split("`").forEach((part, index) => part && node.append(index % 2 ? element("code", "", part) : part));
+    return node;
+  };
+  const line = (card) => aiText(library?.lines?.[card] ?? ai?.lines?.[card]);
   const caption = (card, fallback = "") => {
-    const text = aiText(ai?.lines?.[card]) || fallback;
+    const text = line(card) || fallback;
     return text && copy(text);
   };
 
@@ -190,21 +195,21 @@ export function buildCards(report, identity) {
       heading,
       element("p", "eyebrow badge", `${countOf(topArtist.value, "commit")}${isBot && !suffix ? " · Bot" : ""}`),
       shareLine,
-      placing || caption("top_artist", isBot ? "A bot headlined your own repo. You get backstage passes." : ""),
+      // The library's "You came 2nd. Out of 2." is this block; its other lines replace it.
+      (/^You came /.test(line("top_artist") || "You came ") && placing) || caption("top_artist", isBot ? "A bot headlined your own repo. You get backstage passes." : ""),
       artists.length > 1 && trackList(artists, "commit", true));
   }
 
   const genres = ranked(report.top_genres, "name", "commits", 5);
-  const genreNames = ai?.genres;
-  if (genreNames && typeof genreNames === "object" && !Array.isArray(genreNames)) {
+  for (const names of [ai?.genres, library?.genres]) {
+    if (!names || typeof names !== "object" || Array.isArray(names)) continue;
     for (const genre of genres) {
-      if (Object.hasOwn(genreNames, genre.name)) genre.friendly = aiText(genreNames[genre.name]);
+      if (Object.hasOwn(names, genre.name)) genre.friendly = aiText(names[genre.name]);
     }
   }
-  for (const genre of genres) genre.friendly ||= genrePun(genre.name);
   if (genres.length) {
-    add("genres", "Top genres", eyebrow("By your own commits"), element("h2", "", "Top genres"),
-      caption("genres"),
+    add("genres", "Top genres", eyebrow(aiText(library?.lines?.genres) || "By your own commits"),
+      element("h2", "", "Top genres"),
       trackList(genres, "commit", true));
   }
 
@@ -269,17 +274,20 @@ export function buildCards(report, identity) {
     const latest = night.latest;
     const when = [label(latest?.time), label(latest?.date)].filter(Boolean).join(" · ");
     const subject = label(latest?.subject);
+    // "← late, or early?" points at the time of the commit, so it goes next to it.
+    const said = line("night_owl") || "← late, or early?";
+    const aside = said.startsWith("←") ? said : "";
     const terminal = element("div", "terminal");
     terminal.append(eyebrow("Latest-night commit"));
     if (when) {
       const stamp = eyebrow(when);
-      if (label(latest?.time)) stamp.append(element("span", "aside", "← late, or early?"));
+      if (aside && label(latest?.time)) stamp.append(element("span", "aside", aside));
       terminal.append(stamp);
     }
     if (subject) terminal.append(element("p", "", subject));
     add("night", "Night owl", eyebrow("Night owl"),
       statTitle(count(night.commits), night.commits === 1 ? "late-night commit" : "late-night commits"),
-      caption("night_owl", percent(night.pct) ? `${night.pct}% landed between midnight and 5 AM.` : "Between midnight and 5 AM."),
+      copy(!aside ? said : percent(night.pct) ? `${night.pct}% landed between midnight and 5 AM.` : "Between midnight and 5 AM."),
       (when || subject) && terminal);
   }
 

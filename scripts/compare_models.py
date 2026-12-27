@@ -72,10 +72,10 @@ def main() -> None:
         entry = {"repo": repo, "captions": {}, "art": {}}
         facts = json.dumps(llm._facts(report))
         for model in args.captions:
-            out = chat(model, llm.SYSTEM, facts, 900, 0.9)
+            out = chat(model, llm.SYSTEM, facts, 300, 0.9)
             reply = out.get("reply") if isinstance(out.get("reply"), dict) else {}
             persona = reply.get("persona") if isinstance(reply.get("persona"), dict) else {}
-            out["valid"] = bool(persona.get("name") and persona.get("why") and reply.get("lines"))
+            out["valid"] = bool(persona.get("name") and persona.get("why"))
             entry["captions"][model] = out
             print(f"  captions {model}: {out.get('seconds')}s valid={out['valid']} {out.get('error', '')}",
                   file=sys.stderr)

@@ -46,6 +46,8 @@ BUMP_RE = re.compile(r"\bupdate\b.*(?:→|->)|^chore\(deps\)", re.I)
 DEP_RE = re.compile(
     r"update (?:(?:dependency|image|helm release|chart|action|docker|module|terraform|"
     r"github action|container|helm chart) )?([\w./@-]+)", re.I)
+# What DEP_RE catches in "update all non-major dependencies", "update image foo" or "update to v3"
+NOT_A_DEP = re.compile(r"(all|image|images|to|digest|v?\d[\d.]*)$")
 # Path segments that are never an app or a genre
 NOISE = {"apps", "app", "kubernetes", "cluster", "clusters", "base", "components",
          "templates", "flux", "main", "resources", "config", "runners", "operator",
@@ -460,8 +462,8 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     deps = collections.Counter()
     for c in bots:
         m = DEP_RE.search(c["subject"])
-        if m:
-            deps[m.group(1).rstrip(".,:").split("/")[-1].lower()] += 1
+        if m and (dep := m.group(1).rstrip(".,:").split("/")[-1].lower()) and not NOT_A_DEP.match(dep):
+            deps[dep] += 1
 
     start_names, end_names = {a for _, a in start}, {a for _, a in end}
     tried = start_names | end_names | {a for _, a in during}

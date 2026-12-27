@@ -1,0 +1,84 @@
+{
+  "genres": {
+    "kube": {"aliases": ["kubernetes", "core", "infra", "system"], "names": ["Kube-system of a Down", "Etcd-tronica", "Control Plainsong"]},
+    "observability": {"aliases": ["monitoring", "monitor", "o11y"], "names": ["Alert Metal", "Dashboard Confessional", "Prom Punk"]},
+    "storage": {"aliases": ["rook-ceph", "longhorn", "openebs", "miroir", "democratic-csi"], "names": ["Deep Disk Dub", "Block Rock", "RAID Rave"]},
+    "network": {"aliases": ["networking", "ingress"], "names": ["Packet Punk", "Ingressive Rock", "Latency Latin"]},
+    "database": {"aliases": ["db", "dbms", "cnpg", "cloudnative-pg", "dragonfly"], "names": ["Postgres-rock", "Sequel Soul", "Index Indie"]},
+    "flux": {"aliases": ["gitops"], "names": ["Fluxstep", "Reconcile Rock", "Drift House"]},
+    "ai": {"aliases": ["llm", "mcp", "mcp-server", "datasci", "hermes", "openclaw", "toolhive"], "names": ["Prompt-core", "Hallucination House", "Token Trap"]},
+    "media": {"aliases": ["entertainment"], "names": ["Stream-pop", "Transcode Trance", "Buffering Blues"]},
+    "backup": {"aliases": ["volsync", "kopiur", "kopia"], "names": ["Backup Vocals", "Snapshot Swing", "Untested Gospel"]},
+    "cert-manager": {"aliases": [], "names": ["Cert-ified Gold", "90-Day Drill", "Let's Encryptwave"]},
+    "ci": {"aliases": ["actions-runner", "actions-runner-controller", "forgejo", "forgejo-runner", "renovate", "github-actions"], "names": ["Rage Against the Pipeline", "Pipeline Dub", "YAML-core"]},
+    "external-secrets": {"aliases": [], "names": ["Base64 Bass", "Vaultwave", "Secret Soul"]},
+    "security": {"aliases": ["kyverno", "kguardian"], "names": ["Zero Trust Punk", "Least Privilege Jazz", "CVE-DM"]},
+    "home": {"aliases": ["home-automation", "home-assistant", "voice"], "names": ["Smart House", "Zigbee-bop", "Motion Sensor Soul"]},
+    "system-upgrade": {"aliases": ["tuppr"], "names": ["Drain & Bass", "Reboot & Roll", "Cordon Blues"]},
+    "selfhosted": {"aliases": ["services"], "names": ["Self-hosted Indie", "Garage Rack", "Localhost Lo-fi"]},
+    "downloads": {"aliases": ["arr"], "names": ["Arr-n-B", "Seed Shanty", "Linux ISO Lounge"]},
+    "dev": {"aliases": ["development", "debug", "staging", "preview"], "names": ["Lo-fi Dev Beats", "Works on My Mixtape", "Merge Pop"]},
+    "vpn": {"aliases": ["tailscale"], "names": ["Tunnel Techno", "WireGuard Wave", "Split-Tunnel Soul"]},
+    "auth": {"aliases": ["identity", "authentik"], "names": ["Auth-o-tune", "SSOul", "OIDC-disco"]},
+    "dns": {"aliases": ["external-dns"], "names": ["DNS Dub", "Propagation Blues", "It Was Always Dub"]},
+    "games": {"aliases": ["game-server", "gaming"], "names": ["Chiptune", "Lag Metal", "Respawn Rap"]},
+    "default": {"aliases": [], "names": ["Default Disco", "Unsorted Soul", "Namespace Noise"]},
+    "youtube": {"aliases": [], "names": ["Vlog Trap"]},
+    "tools": {"aliases": ["utilities"], "names": ["Utility Folk"]}
+  },
+  "captions": {
+    "total": [
+      {"when": "mostly_bots", "lines": ["Well, “you” is doing a lot of work here…", "“We” did this. Mostly not you.", "Your keyboard was involved in {yours} of them"]},
+      {"when": "hardly_any_bots", "lines": ["All by hand. Renovate is free, you know.", "{commits} commits and nobody to blame but you", "Artisanal, small-batch YAML"]},
+      {"when": "over_3000_yours", "lines": ["That's {per_day} a day. Every day.", "Your Git host would like a word", "Squash merging exists"]}
+    ],
+    "top_artist": [
+      {"when": "bot_first", "lines": ["You came {place}. Out of {authors}. 🏆", "Forget AI, you got beaten by a cron job", "Your top artist doesn't have hands"]},
+      {"when": "ai_first", "lines": ["You came {place}. Out of {authors}. 🏆", "Your top artist doesn't have hands"]},
+      {"when": "you_alone_beat_the_bots", "lines": ["You beat the bots. Took all year.", "Headliner, roadie and only fan", "No features on this album"]},
+      {"when": "you_alone", "lines": ["Headliner, roadie and only fan", "No features on this album"]},
+      {"when": "you_beat_the_bots", "lines": ["You beat the bots. Took all year."]}
+    ],
+    "genres": [
+      {"when": "always", "lines": ["By your own commits", "What you worked on, not what you'd admit to", "Your namespaces, remastered"]}
+    ],
+    "on_repeat": [
+      {"when": "top_app_deleted", "lines": ["{app} got {app_commits} commits. Then `kubectl delete`.", "Fixed it… until there was nothing left to fix", "You put {app_commits} commits into a goodbye"]},
+      {"when": "top_app_known", "lines": []},
+      {"when": "top_app_dominates", "lines": ["{app} is not an app. It's a hobby.", "Everything else was a side project", "{app_commits} commits. Is it working yet?"]},
+      {"when": "always", "lines": ["{app_commits} commits to {app}. It was fine after 3.", "The ones you couldn't leave alone", "If it ain't broke, commit again"]}
+    ],
+    "bot_favourite": [
+      {"when": "always", "lines": ["{dep} shipped {dep_updates} updates. You read none of the changelogs.", "{dep_updates} bumps for {dep}. Nobody asked what changed.", "{dep} releases more often than you do laundry"]}
+    ],
+    "apps": [
+      {"when": "more_killed_than_kept", "lines": ["Rest in /dev/null 🙏", "Your cluster has a higher turnover than a call centre", "{removed} apps walked in. They did not walk out."]},
+      {"when": "grew_by_10", "lines": ["{running} apps for one household", "You said “just one more” {new} times", "The RAM was free, so you used it"]},
+      {"when": "nothing_removed", "lines": ["Zero deletions. That's a hoarder with GitOps.", "Nobody gets uninstalled here", "Every app stays. Even that one."]}
+    ],
+    "night_owl": [
+      {"when": "latest_after_3", "lines": ["← late, or early?", "“{subject}” could have waited", "Nothing good gets merged at {time}"]},
+      {"when": "hardly_any_nights", "lines": ["You sleep?? In this hobby???", "In bed by midnight... Show-off.", "Your cluster has a curfew"]}
+    ],
+    "peak": [
+      {"when": "peak_in_office_hours", "lines": ["{day}, {hour}:00. Weren't you in a meeting?", "Peak productivity, wrong repo", "Billed to whom, exactly?"]},
+      {"when": "always", "lines": ["{day}, {hour}:00. Set your alerts accordingly.", "Never plan anything for {day} at {hour}:00", "{day} at {hour}:00 is change window. Unofficially."]}
+    ],
+    "summary": [
+      {"when": "always", "lines": ["Same time next year. Different apps.", "Works on my cluster", "Screenshot it before you break it"]}
+    ]
+  },
+  "apps": {
+    "rook-ceph": ["{app_commits} commits to rook-ceph. HEALTH_WARN is a lifestyle.", "Three nodes, three copies, {app_commits} regrets"],
+    "kube-prometheus-stack": ["{app_commits} commits to monitoring. Zero to the thing being monitored.", "One chart, nine thousand lines of values"],
+    "volsync": ["{app_commits} commits to backups. Tried a restore yet?", "Backed up {app_commits} ways. Restored in none."],
+    "kopiur": ["{app_commits} commits to backups. Tried a restore yet?", "Backed up {app_commits} ways. Restored in none."],
+    "cilium": ["{app_commits} commits to cilium. Each one a small outage.", "You learned eBPF so Plex could load"],
+    "envoy-gateway": ["You replaced an ingress that worked", "{app_commits} commits to open port 443"],
+    "cloudnative-pg": ["High-availability Postgres for one user", "Three replicas of a recipe database"],
+    "hermes": ["{app_commits} commits to an agent that was supposed to save you time", "It has cluster access. Sleep well."],
+    "openclaw": ["{app_commits} commits to an agent that was supposed to save you time", "It has cluster access. Sleep well."],
+    "forgejo": ["A Git server, tracked in Git, on the other Git server", "You left GitHub. This repo didn't."],
+    "plex": ["{app_commits} commits so the family can say it's buffering", "Your only app with an SLA"]
+  }
+}

@@ -575,6 +575,7 @@ body[data-render] .render-credit strong { color: var(--accent); }
   letter-spacing: -.012em;
   overflow-wrap: anywhere;
 }
+.card .copy code { font: 700 .86em/1 var(--mono); letter-spacing: -.03em; white-space: nowrap; }
 .card .stat-number {
   display: block;
   font-size: 27cqw;
