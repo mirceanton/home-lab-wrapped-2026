@@ -29,6 +29,8 @@ AI_EMAILS = {"noreply@anthropic.com", "cursoragent@cursor.com", "openhands@all-h
 # worker-pool.ks.yaml and friends are namespace plumbing.
 NS_LEVEL_APP_STEMS = {"app", "operator", "jobs", "ks"}
 HR_RE = re.compile(r"(^|/)helm-?release\.ya?ml$", re.I)
+# Dependency bumps pushed under a human's name (Renovate-style "update x ( 1.0 → 1.1 )"): not a late night.
+BUMP_RE = re.compile(r"\bupdate\b.*(?:→|->)|^chore\(deps\)", re.I)
 DEP_RE = re.compile(
     r"update (?:(?:dependency|image|helm release|chart|action|docker|module|terraform|"
     r"github action|container|helm chart) )?([\w./@-]+)", re.I)
@@ -159,7 +161,7 @@ def longest_streak(days: set[dt.date]) -> int:
 
 def personality(night_pct: int, weekend_pct: int, bot_share: int, office_pct: int) -> dict:
     if night_pct >= 20:
-        return {"name": "The Night Owl SRE", "why": f"{night_pct}% of your commits landed between midnight and 5 AM"}
+        return {"name": "The Night Owl SRE", "why": "Your uptime beats your sleep time"}
     if bot_share >= 75:
         return {"name": "The Delegator", "why": f"Bots wrote {bot_share}% of the history. You just approve PRs"}
     if weekend_pct >= 40:
@@ -226,7 +228,8 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     kept = start_names & end_names
     rebuilt = bool(start_names) and len(kept) < 0.3 * len(end_names)
 
-    latest_night = max(night, key=lambda c: (c["date"].hour, c["date"].minute), default=None)
+    latest_night = max([c for c in night if not BUMP_RE.search(c["subject"])] or night,
+                       key=lambda c: (c["date"].hour, c["date"].minute), default=None)
     peak = slots.most_common(1)
     n_mine = len(mine)
     pct = lambda x: round(100 * x / n_mine) if n_mine else 0  # noqa: E731

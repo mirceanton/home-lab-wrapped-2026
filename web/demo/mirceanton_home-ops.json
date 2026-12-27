@@ -2,106 +2,104 @@
   "schema": 1,
   "repo": "mirceanton/home-ops",
   "year": 2026,
-  "generated_at": "2026-12-05T00:07:45+00:00",
+  "generated_at": "2026-12-27T14:42:32+00:00",
   "totals": {
-    "commits": 4329,
-    "bot_commits": 3011,
-    "human_commits": 1318,
-    "bot_share": 70,
-    "authors": 3
+    "commits": 4857,
+    "bot_commits": 3338,
+    "ai_commits": 0,
+    "human_commits": 1519,
+    "bot_share": 69,
+    "authors": 2
   },
   "you": {
     "name": "Mircea-Pavel ANTON",
-    "commits": 1036,
-    "active_days": 160,
-    "longest_streak": 15
+    "commits": 1519,
+    "active_days": 225,
+    "longest_streak": 17
   },
   "top_artists": [
     {
       "name": "mr-borboto[bot]",
-      "commits": 3011,
-      "bot": true
+      "commits": 3338,
+      "bot": true,
+      "ai": false
     },
     {
       "name": "Mircea-Pavel ANTON",
-      "commits": 1036,
-      "bot": false
-    },
-    {
-      "name": "Mircea-Pavel Anton",
-      "commits": 282,
-      "bot": false
+      "commits": 1519,
+      "bot": false,
+      "ai": false
     }
   ],
   "top_artist_is_bot": true,
   "top_genres": [
     {
       "name": "downloads",
-      "commits": 189
+      "commits": 304
     },
     {
       "name": "media",
-      "commits": 156
-    },
-    {
-      "name": "ai",
-      "commits": 119
+      "commits": 236
     },
     {
       "name": "monitoring-system",
-      "commits": 97
+      "commits": 178
     },
     {
-      "name": "storage-system",
-      "commits": 74
+      "name": "network-system",
+      "commits": 105
+    },
+    {
+      "name": "home-automation",
+      "commits": 94
     }
   ],
   "on_repeat": [
     {
-      "app": "litellm",
-      "commits": 74
-    },
-    {
       "app": "firefly",
-      "commits": 62
-    },
-    {
-      "app": "kube-prometheus-stack",
-      "commits": 42
+      "commits": 89
     },
     {
       "app": "hermes",
-      "commits": 41
-    },
-    {
-      "app": "grafana",
-      "commits": 34
+      "commits": 72
     },
     {
       "app": "immich",
-      "commits": 34
+      "commits": 60
+    },
+    {
+      "app": "grafana",
+      "commits": 59
+    },
+    {
+      "app": "kube-prometheus-stack",
+      "commits": 55
+    },
+    {
+      "app": "navidrome",
+      "commits": 50
     }
   ],
   "most_bumped": [
     {
       "app": "kube-prometheus-stack",
-      "commits": 212
+      "commits": 233
     },
     {
       "app": "hermes",
-      "commits": 104
-    },
-    {
-      "app": "home-assistant",
-      "commits": 101
-    },
-    {
-      "app": "litellm",
-      "commits": 87
+      "commits": 132
     },
     {
       "app": "modelhub",
-      "commits": 87
+      "commits": 107
+    },
+    {
+      "app": "home-assistant",
+      "commits": 107
+    },
+    {
+      "app": "hermano",
+      "commits": 96
     }
   ],
   "top_deps": [
@@ -111,128 +109,126 @@
     },
     {
       "name": "kube-prometheus-stack",
-      "updates": 191
+      "updates": 212
     },
     {
       "name": "model-hub",
-      "updates": 82
+      "updates": 101
     },
     {
-      "name": "llmkube",
-      "updates": 81
+      "name": "hermano",
+      "updates": 90
     },
     {
       "name": "aqua",
-      "updates": 80
+      "updates": 86
     }
   ],
   "apps": {
-    "start": 11,
-    "end": 81,
+    "start": 9,
+    "end": 86,
     "survivors": 2,
-    "new": 79,
-    "removed": 9,
+    "new": 84,
+    "removed": 7,
     "rebuilt": true,
     "new_sample": [
-      "access",
-      "anytype-headless",
+      "agentgateway",
       "atuin",
       "bambuddy",
       "bazarr",
       "blackbox-exporter",
       "bookorbit",
       "carbon",
+      "channel-analytics-mcp",
       "cilium",
       "cloudnative-pg",
+      "codex-proxy",
       "convertx",
-      "dagu",
+      "crd-schema-publisher",
       "davinci",
       "deckcraft",
       "democratic-csi",
       "dragonfly-operator",
       "drawio",
       "envoy-gateway",
-      "exporter",
+      "etcd-defrag",
       "external-dns",
       "external-secrets-operator",
       "figcraft",
-      "firefly",
-      "flaresolverr"
+      "firefly"
     ],
     "removed_sample": [
       "coredns",
-      "flux-manifests",
       "ingress-nginx",
       "kubelet-csr-approver",
       "metallb",
       "minio",
       "reflector",
-      "terraforms",
       "tf-controller"
     ]
   },
   "night_owl": {
-    "commits": 237,
-    "pct": 23,
+    "commits": 367,
+    "pct": 24,
     "latest": {
-      "time": "03:53",
-      "date": "17 May",
-      "subject": "feat(jobs/krr): update existing issue"
+      "time": "03:57",
+      "date": "16 Dec",
+      "subject": "revert(maker): drop cross-namespace modelhub serviceAccountRef mappings (#1650)"
     }
   },
   "peak": {
     "day": "Monday",
     "hour": 23,
-    "commits": 48
+    "commits": 61
   },
   "peak_hour": 23,
   "busiest_month": {
-    "month": "May",
-    "commits": 151
+    "month": "December",
+    "commits": 246
   },
   "months": [
-    150,
-    132,
-    84,
+    158,
+    133,
+    94,
+    147,
+    164,
+    128,
+    152,
+    52,
+    59,
     130,
-    151,
-    93,
-    132,
-    22,
-    7,
-    102,
-    27,
-    6
+    56,
+    246
   ],
   "hours": [
-    100,
-    101,
-    25,
-    11,
+    142,
+    140,
+    62,
+    22,
+    1,
     0,
     0,
     0,
-    0,
-    3,
-    14,
-    23,
+    13,
+    27,
+    37,
+    74,
+    112,
+    92,
+    80,
+    57,
+    37,
     52,
-    96,
-    58,
-    63,
-    33,
-    25,
-    30,
-    40,
-    61,
-    68,
-    45,
-    72,
-    116
+    62,
+    84,
+    91,
+    71,
+    102,
+    161
   ],
-  "weekend_pct": 28,
+  "weekend_pct": 29,
   "personality": {
     "name": "The Night Owl SRE",
-    "why": "23% of your commits landed between midnight and 5 AM"
+    "why": "Your uptime beats your sleep time"
   }
 }

@@ -29,7 +29,8 @@ The [Git logo](https://git-scm.com/community/logos) is by Jason Long and is lice
 ### Optional AI copy
 
 - `ai.lines` supplies card captions by key. The keys are `total`, `top_artist`, `genres`, `on_repeat`, `bot_favourite`, `apps`, `night_owl`, `peak`, and `summary`.
-- `ai.persona.name` and `ai.persona.why` can replace the listening personality copy. `ai.genres` maps raw genre names to friendly display names, with the raw name shown underneath.
+- `ai.persona.name` and `ai.persona.why` can replace the listening personality copy. `ai.genres` maps raw genre names to friendly display names, with the raw name shown underneath. Namespaces the AI copy doesn't name fall back to the pun list in `genres.js` (Arr-n-B, Alert Metal, Prompt-core...).
+- When the top artist is a bot, the card says where you placed and out of how many (`You came 2nd… Out of 2. 🏆`) instead of the `top_artist` caption. A Night Owl SRE without AI art gets the owl from the Short.
 - The player renders AI strings as plain text, capped at 140 characters each. Missing, empty, or non-string values fall back to the standard card content.
 
 ## Container

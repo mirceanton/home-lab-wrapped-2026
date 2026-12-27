@@ -1,4 +1,5 @@
 import { fallbackArt, renderArt } from "./art.js";
+import { genrePun } from "./genres.js";
 import { summaryCard } from "./summary.js";
 
 const numbers = new Intl.NumberFormat("en-US");
@@ -25,6 +26,11 @@ const count = (value) => numbers.format(value);
 const countOf = (value, word) => `${count(value)} ${word}${value === 1 ? "" : "s"}`;
 const validHour = (value) => Number.isInteger(value) && value >= 0 && value < 24;
 const time = (hour) => `${String(hour).padStart(2, "0")}:00`;
+const ordinal = (n) => {
+  const tens = n % 100;
+  const suffix = tens >= 11 && tens <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th";
+  return `${n}${suffix}`;
+};
 
 function ranked(value, nameKey, numberKey, limit) {
   if (!Array.isArray(value)) return [];
@@ -146,7 +152,9 @@ export function buildCards(report, identity) {
     add("commits", "Total plays",
       eyebrow("Total plays"),
       statTitle(count(totals.commits), totals.commits === 1 ? "commit" : "commits"),
-      caption("total", percent(totals.bot_share) ? `${totals.bot_share}% came from bots.` : ""),
+      caption("total", !percent(totals.bot_share) ? ""
+        : totals.bot_share >= 50 ? "Well, “you” is doing a lot of work here…"
+        : `${totals.bot_share}% came from bots.`),
       percent(totals.bot_share) && breakdown);
   }
 
@@ -158,11 +166,31 @@ export function buildCards(report, identity) {
     const name = suffix ? topArtist.name.slice(0, -suffix.length) : topArtist.name;
     const heading = element("h2", titleClass(name), name);
     if (suffix) heading.append(element("span", "bot-suffix", suffix));
+    // Share of every commit in the repo, with the one number that deserves a comment.
+    const share = positive(totals?.commits) ? Math.round(100 * topArtist.value / totals.commits) : 0;
+    let shareLine = null;
+    if (share > 0 && share <= 100) {
+      shareLine = element("p", "artist-share");
+      shareLine.append(element("span", "share-pct", `${share}%`));
+      if (share === 69) shareLine.append(element("span", "nice", "(nice)"));
+      shareLine.append(element("span", "eyebrow", "of all commits"));
+    }
+    // When a bot headlines, say where you placed, then how many were in the race.
+    const you = label(report.you?.name).toLocaleLowerCase();
+    const place = you ? report.top_artists.findIndex((a) => label(a?.name).toLocaleLowerCase() === you) + 1 : 0;
+    let placing = null;
+    if (isBot && place > 1 && positive(totals?.authors)) {
+      placing = element("p", "copy placing");
+      const field = element("span", "placing-field", `Out of ${count(totals.authors)}. `);
+      field.append(element("span", "trophy", "🏆"));
+      placing.append(element("span", "placing-rank", `You came ${ordinal(place)}…`), field);
+    }
     add("artist", "Top artist",
       eyebrow("Your top artist"),
       heading,
       element("p", "eyebrow badge", `${countOf(topArtist.value, "commit")}${isBot && !suffix ? " · Bot" : ""}`),
-      caption("top_artist", isBot ? "A bot headlined your own repo. You get backstage passes." : ""),
+      shareLine,
+      placing || caption("top_artist", isBot ? "A bot headlined your own repo. You get backstage passes." : ""),
       artists.length > 1 && trackList(artists, "commit", true));
   }
 
@@ -173,17 +201,31 @@ export function buildCards(report, identity) {
       if (Object.hasOwn(genreNames, genre.name)) genre.friendly = aiText(genreNames[genre.name]);
     }
   }
+  for (const genre of genres) genre.friendly ||= genrePun(genre.name);
   if (genres.length) {
-    add("genres", "Top genres", eyebrow("Namespaces by commits"), element("h2", "", "Top genres"),
+    add("genres", "Top genres", eyebrow("By your own commits"), element("h2", "", "Top genres"),
       caption("genres"),
       trackList(genres, "commit", true));
   }
 
   const repeat = ranked(report.on_repeat, "app", "commits", 5);
   if (repeat.length) {
+    // Apps you kept fixing that didn't make it to the end of the year get stamped.
+    const gone = new Set((Array.isArray(apps?.removed_sample) ? apps.removed_sample : [])
+      .map((app) => label(app).toLocaleLowerCase()).filter(Boolean));
+    const list = trackList(repeat, "commit");
+    let deleted = 0;
+    [...list.children].forEach((row, index) => {
+      if (!gone.has(repeat[index].name.toLocaleLowerCase())) return;
+      deleted += 1;
+      row.classList.add("deleted");
+      const strike = element("span", "strike");
+      strike.setAttribute("aria-hidden", "true");
+      row.append(strike, element("span", "stamp", "Deleted"));
+    });
     add("repeat", "On repeat", eyebrow("The apps you touched most"), element("h2", "", "On repeat"),
-      caption("on_repeat"),
-      trackList(repeat, "commit"));
+      caption("on_repeat", deleted ? "Fixed it… until there was nothing left to fix." : ""),
+      list);
   }
 
   const deps = ranked(report.top_deps, "name", "updates", 3);
@@ -215,7 +257,7 @@ export function buildCards(report, identity) {
     }
     add("apps", "New releases and skipped tracks", eyebrow("The app lineup"),
       element("h2", "", apps.rebuilt ? "You rebuilt everything" : "New releases & skipped tracks"),
-      caption("apps"),
+      caption("apps", positive(apps.removed) ? "Rest in /dev/null 🙏" : ""),
       stats.childElementCount > 0 && stats,
       appSamples(apps.new_sample, apps.rebuilt ? "New or rebuilt" : "New"),
       appSamples(apps.removed_sample, "Skipped"));
@@ -228,7 +270,11 @@ export function buildCards(report, identity) {
     const subject = label(latest?.subject);
     const terminal = element("div", "terminal");
     terminal.append(eyebrow("Latest-night commit"));
-    if (when) terminal.append(eyebrow(when));
+    if (when) {
+      const stamp = eyebrow(when);
+      if (label(latest?.time)) stamp.append(element("span", "aside", "← late, or early?"));
+      terminal.append(stamp);
+    }
     if (subject) terminal.append(element("p", "", subject));
     add("night", "Night owl", eyebrow("Night owl"),
       statTitle(count(night.commits), night.commits === 1 ? "late-night commit" : "late-night commits"),
@@ -271,7 +317,9 @@ export function buildCards(report, identity) {
     const why = aiText(ai?.persona?.why) || label(personality?.why);
     const art = element("div", "personality-art");
     art.setAttribute("aria-hidden", "true");
-    art.append(renderArt(ai?.persona?.art) || renderArt(fallbackArt(personalityName)));
+    art.append(renderArt(ai?.persona?.art)
+      || (/night owl/i.test(personalityName) && owl())
+      || renderArt(fallbackArt(personalityName)));
     add("personality", "Listening personality", art, eyebrow("Your listening personality"),
       element("h2", titleClass(personalityName), personalityName),
       why && copy(why));
@@ -288,6 +336,19 @@ export function buildCards(report, identity) {
   add("summary", "Your year in review", summaryCard(identity, summary, element, caption("summary")));
 
   return cards;
+}
+
+// The night owl from the Short: two big eyes and a beak. motion.js wakes it up (barely).
+function owl() {
+  const node = element("div", "owl");
+  const eyes = element("div", "owl-eyes");
+  for (let i = 0; i < 2; i += 1) {
+    const eye = element("span", "owl-eye");
+    eye.append(element("span", "owl-pupil"), element("span", "owl-lid"));
+    eyes.append(eye);
+  }
+  node.append(eyes, element("span", "owl-beak"));
+  return node;
 }
 
 // Swap in persona art that finished generating after the Wrapped started playing.
