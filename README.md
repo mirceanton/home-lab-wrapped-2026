@@ -42,6 +42,9 @@ PYTHONPATH=src python3 -m wrapped.cli /tmp/home-ops.git --year 2026
 
 `web/demo/mirceanton_home-ops.json` is a real output. The tests and the player's demo use it.
 
+`tests/test_player.py` renders the real player in a real browser. It needs Chromium (`playwright install chromium`, or
+`CHROMIUM_PATH`) and downloads GSAP once; without them it is skipped, except in CI (`BROWSER_TESTS=required`).
+
 ## Configuration (env)
 
 | Var | Used by | Default |

@@ -497,13 +497,16 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-// GSAP loads async. The renderer needs it, for the motion or for the last frame of a persona scene.
+// GSAP loads async. The renderer needs it, for the motion or for the last frame of a persona scene, but
+// a blocked or slow CDN only costs the motion. The page's load event waits for the script, loaded or
+// failed, so it also covers a script that failed before this ran. AbortSignal.timeout covers one that
+// never answers: it runs in real time, where setTimeout stands still on the video's clock.
+const GSAP_WAIT = 10_000;
 function gsapLoaded() {
-  const script = document.querySelector('script[src*="/gsap"]');
-  if (window.gsap || !script) return Promise.resolve();
+  if (window.gsap || document.readyState === "complete") return Promise.resolve();
   return new Promise((resolve) => {
-    script.addEventListener("load", resolve, { once: true });
-    script.addEventListener("error", resolve, { once: true });
+    window.addEventListener("load", resolve, { once: true });
+    AbortSignal.timeout(GSAP_WAIT).addEventListener("abort", resolve, { once: true });
   });
 }
 

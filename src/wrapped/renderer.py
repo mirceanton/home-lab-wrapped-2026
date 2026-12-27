@@ -35,7 +35,7 @@ log = logging.getLogger("wrapped.renderer")
 VIEWPORT = {"width": 540, "height": 960}  # 9:16 so the player takes its phone layout; 2x for PNGs
 OG_SIZE = media.OG_SIZE
 CARD_SECONDS = 5  # keep in step with CARD_DURATION in web/app.js
-CDN = "https://cdnjs.cloudflare.com/"  # GSAP, only needed for the animated video
+CDN = "https://cdnjs.cloudflare.com/"  # GSAP: the motion, and the last frame of a persona scene
 FALLBACK_BG = "#17092b"
 FPS = 30
 END_HOLD = 3  # seconds the last card holds before the video ends
@@ -71,12 +71,10 @@ class Renderer:
         return f"{s.WEB_URL}/?{urlencode(query)}"
 
     async def context(self, report: dict | None, repo: str, year: int, **options):
-        """A browser context that can only reach the player, answers its API calls from `report`,
-        and (optionally) fetches GSAP."""
-        allow_cdn = options.pop("allow_cdn", False)
-        # The player's CSP (no inline styles, no eval) is for visitors. Here it would block the
-        # link-preview page's inline <style> (set_content keeps the player's CSP) and Playwright's
-        # wait_for_function, which evaluates strings. The route handler below is the real fence.
+        """A browser context that can only reach the player and GSAP, and answers the player's API
+        calls from `report`."""
+        # The player's CSP (no inline styles, no eval) is for visitors. Here it would block
+        # Playwright's wait_for_function, which evaluates strings. The route handler below is the real fence.
         ctx = await self.browser.new_context(bypass_csp=True, **options)
 
         async def handle(route):
@@ -86,15 +84,20 @@ class Renderer:
                     await route.fulfill(json={"status": "done", "repo": repo, "year": year, "result": report})
                 else:
                     await route.continue_()
-            elif allow_cdn and url.startswith(CDN):
-                await route.continue_()
+            elif url.startswith(CDN):
+                await self.cdn(route)
             elif url.startswith("data:"):
                 await route.continue_()
             else:
                 await route.abort()
 
         await ctx.route("**/*", handle)
+        ctx.on("requestfailed", lambda request: request.url.startswith(CDN) and log.warning(
+            "rendering without GSAP: %s", request.failure))
         return ctx
+
+    async def cdn(self, route) -> None:
+        await route.continue_()
 
     async def og(self, repo: str, year: int, card: int, report: dict) -> bytes:
         """The 1200x630 link preview for one card: the card as people see it, next to a title."""
@@ -102,7 +105,7 @@ class Renderer:
                                  reduced_motion="reduce")  # reduced motion: the card appears settled
         try:
             page = await ctx.new_page()
-            await page.goto(self.player_url(repo, year, "png", card), wait_until="load")
+            await page.goto(self.player_url(repo, year, "png", card), wait_until="domcontentloaded")
             await page.wait_for_function("window.__wrapped?.ready === true", timeout=s.RENDER_TIMEOUT * 1000)
             if card >= await page.evaluate("window.__wrapped.count"):
                 raise IndexError(card)
@@ -138,8 +141,9 @@ class Renderer:
         ctx = await self.context(None, repo, year, viewport=OG_SIZE)
         try:
             page = await ctx.new_page()
-            await page.goto(f"{s.WEB_URL}/", wait_until="domcontentloaded")  # same origin as the fonts
-            await page.set_content(page_html, wait_until="load")
+            url = f"{s.WEB_URL}/preview"  # not a real page: ours, on the same origin as the fonts
+            await page.route(url, lambda route: route.fulfill(body=page_html, content_type="text/html"))
+            await page.goto(url, wait_until="load")
             await page.evaluate("""Promise.all([
               document.fonts.load('900 96px "Inter Display"'), document.fonts.load('700 28px "JetBrains Mono"'),
             ]).then(() => document.fonts.ready)""")
@@ -180,12 +184,11 @@ class Renderer:
 
     async def video_page(self, repo: str, year: int, report: dict):
         """A page with the story on its first card, fonts loaded, and the clock at frame 0."""
-        ctx = await self.context(report, repo, year, viewport=VIEWPORT, device_scale_factor=s.RENDER_VIDEO_SCALE,
-                                 allow_cdn=True)
+        ctx = await self.context(report, repo, year, viewport=VIEWPORT, device_scale_factor=s.RENDER_VIDEO_SCALE)
         try:
             await ctx.add_init_script(script=CLOCK_JS)
             page = await ctx.new_page()
-            await page.goto(self.player_url(repo, year, "video"), wait_until="load")
+            await page.goto(self.player_url(repo, year, "video"), wait_until="domcontentloaded")
             deadline = time.monotonic() + s.RENDER_TIMEOUT
             while not await page.evaluate("window.__wrapped?.ready === true"):
                 if time.monotonic() > deadline:
