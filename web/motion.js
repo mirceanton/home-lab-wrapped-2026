@@ -5,7 +5,7 @@
 // Callers skip all of this when GSAP is missing or the viewer prefers reduced motion.
 
 const numbers = new Intl.NumberFormat("en-US");
-const T = 0.5; // wipe length
+const T = 0.6; // wipe length: long and eased enough that no frame jumps a third of the screen
 
 // ---------- text masks ----------
 
@@ -97,8 +97,8 @@ export function transition(gsap, player, theme) {
     const [from, to] = WIPES[theme] || WIPES.commits;
     const outgoing = ghost;
     wiping = gsap.timeline({ onComplete: () => clearWipe(player) })
-      .to(outgoing.querySelector(".scene"), { scale: 0.92, yPercent: -3, duration: T, ease: "power2.in" }, 0)
-      .fromTo(player, { clipPath: from }, { clipPath: to, duration: T, ease: "power3.inOut" }, 0);
+      .to(outgoing.querySelector(".scene"), { scale: 0.92, yPercent: -3, duration: T, ease: "sine.inOut" }, 0)
+      .fromTo(player, { clipPath: from }, { clipPath: to, duration: T, ease: "sine.inOut" }, 0);
   };
 }
 
@@ -109,7 +109,8 @@ function helpers(gsap, tl, restores) {
   // line-height < 1 overhangs its box, so 118% still left the tops of letters peeking out.
   const rise = (targets, at, stagger = 0.07, duration = 0.62) => {
     if (targets && (targets.length ?? 1)) {
-      tl.fromTo(targets, { yPercent: 165, rotation: 4 },
+      // Rotating about the top-left corner keeps the far end of a long line inside its mask too.
+      tl.fromTo(targets, { yPercent: 165, rotation: 4, transformOrigin: "0% 0%" },
         { yPercent: 0, rotation: 0, duration, stagger, ease: "power4.out", clearProps: "transform" }, at);
     }
   };
@@ -126,12 +127,21 @@ function helpers(gsap, tl, restores) {
     if (!(target > 1)) return;
     const original = text.textContent;
     const state = { v: 0 };
+    // Hold the final width while counting so nothing next to the number shifts as digits appear.
+    const box = text.parentElement;
+    const lock = () => {
+      box.style.minWidth = `${box.offsetWidth}px`;
+      box.style.fontVariantNumeric = "tabular-nums";
+      if (getComputedStyle(box).display === "inline") box.style.display = "inline-block";
+    };
+    const unlock = () => { box.style.removeProperty("min-width"); box.style.removeProperty("font-variant-numeric"); box.style.removeProperty("display"); };
+    lock();
     tl.fromTo(state, { v: 0 }, {
       v: target, duration, ease: "power3.out",
       onUpdate: () => { text.textContent = `${match[1]}${numbers.format(Math.round(state.v))}${match[3]}`; },
-      onComplete: () => { text.textContent = original; },
+      onComplete: () => { text.textContent = original; unlock(); },
     }, at);
-    restores.push(() => { text.textContent = original; });
+    restores.push(() => { text.textContent = original; unlock(); });
   };
   const beat = (targets, at, scale = 1.06, origin = "0% 50%") => {
     if (targets && (targets.length ?? 1)) {
@@ -163,7 +173,7 @@ function shapeIn(tl, shape, how, at) {
 // ---------- per-card choreography ----------
 
 const kids = (node, selector) => [...node.children].filter((child) => child.matches(selector));
-const blocks = (node) => kids(node, "p.eyebrow:not(.badge), .copy, .repo-name").map(maskBlock);
+const blocks = (node) => kids(node, "p.eyebrow:not(.badge), .copy:not(.placing), .repo-name").map(maskBlock);
 
 const CARDS = {
   intro(m, node, [a, b, c]) {
@@ -211,6 +221,31 @@ const CARDS = {
     m.tl.from(node.querySelectorAll(".track-bar"), { scaleX: 0, duration: 0.8, stagger: 0.25, ease: "power4.out", clearProps: "transform" }, 1.6);
     node.querySelectorAll(".track-count").forEach((n, i) => m.count(n, 1.3 + i * 0.12, 0.9));
     m.tl.to(node.querySelector("h2"), { rotation: -3, duration: 0.5, yoyo: true, repeat: 1, ease: "sine.inOut", transformOrigin: "0% 100%" }, 2.4);
+    // The share counts up; (nice) only shows up once it lands on 69.
+    const share = node.querySelector(".artist-share");
+    if (share) {
+      const pct = maskBlock(share.querySelector(".share-pct"));
+      m.rise(pct, 1.0, 0, 0.6);
+      m.count(pct, 1.0, 1.0);
+      m.rise(maskBlock(share.querySelector(".eyebrow")), 1.1);
+      const nice = share.querySelector(".nice");
+      if (nice) m.tl.from(nice, { scale: 0, rotation: -40, duration: 0.45, ease: "back.out(3)", clearProps: "transform" }, 1.95);
+    }
+    // "You came 2nd…", a beat, then "Out of 2." and the trophy.
+    const placing = node.querySelector(".placing");
+    if (placing) {
+      const [rank, field] = placing.children;
+      const trophy = field.querySelector(".trophy");
+      if (!field.dataset.masked) {
+        trophy.remove();
+        maskBlock(field).parentElement.classList.remove("block");
+        field.append(trophy);
+      }
+      m.rise(maskBlock(rank), 2.0, 0, 0.65);
+      m.rise(field.querySelector(".ln > span"), 2.9, 0, 0.65);
+      m.tl.from(trophy, { scale: 0, rotation: -30, duration: 0.5, ease: "back.out(3)" }, 3.15);
+      m.tl.to(trophy, { rotation: 12, duration: 0.14, yoyo: true, repeat: 3, ease: "sine.inOut" }, 3.6);
+    }
     m.drift(ring, 1.2, { x: -30, y: 40, scale: 1.1 }, 3);
     m.drift(b, 1.2, { x: -50, y: -50 }, 3.6);
   },
@@ -245,7 +280,17 @@ const CARDS = {
     m.tl.from(rows, { xPercent: -130, duration: 0.6, stagger: 0.1, ease: "power4.out", clearProps: "transform" }, 0.35);
     node.querySelectorAll(".track-count").forEach((n, i) => m.count(n, 0.4 + i * 0.1, 0.8));
     m.beat(rows[0], 1.25, 1.05, "50% 50%");
-    m.rise(blocks(node).slice(1), 1.1, 0.1);
+    // Apps you fixed until you deleted them: glitch, strike, stamp, and the list takes the hit.
+    const gone = node.querySelectorAll(".track-list li.deleted");
+    gone.forEach((row, i) => {
+      const at = 1.6 + i * 0.75;
+      m.tl.to(row, { keyframes: [{ x: -8, y: 3 }, { x: 7, y: -2 }, { x: -5, y: 2 }, { x: 4, y: -3 }, { x: 0, y: 0 }].map((k) => ({ ...k, duration: 0.05, ease: "none" })) }, at);
+      m.tl.from(row.querySelector(".strike"), { scaleX: 0, duration: 0.24, ease: "power4.inOut", clearProps: "transform" }, at + 0.25);
+      m.tl.from(row.querySelector(".stamp"), { scale: 3.4, opacity: 0, rotation: -26, duration: 0.24, ease: "power4.in", clearProps: "transform,opacity" }, at + 0.45);
+      m.tl.to(node.querySelector(".track-list"), { keyframes: [-10, 9, -6, 4, 0].map((x) => ({ x, duration: 0.04, ease: "none" })) }, at + 0.69);
+      m.tl.from(row.querySelectorAll(":scope > :is(.track-rank, .track-name, .track-count)"), { opacity: 1, duration: 0.4, ease: "power2.out", clearProps: "opacity" }, at + 0.7);
+    });
+    m.rise(blocks(node).slice(1), gone.length ? 1.9 + gone.length * 0.75 : 1.1, 0.1);
     m.drift(a, 0.9, { x: 70, y: 60 }, 3.6);
     m.drift(b, 1, { rotation: "+=70", x: -40 }, 3.8);
     m.drift(c, 1.1, { x: 140 }, 3.2);
@@ -325,6 +370,8 @@ const CARDS = {
           onUpdate: () => { typed.data = text.slice(0, Math.round(state.n)); },
         }, 1.35);
         m.tl.to(caret, { opacity: 0, duration: 0.01, yoyo: true, repeat: -1, repeatDelay: 0.4 }, 1.35);
+        const aside = terminal.querySelector(".aside");
+        if (aside) m.tl.from(aside, { scale: 0, rotation: -20, duration: 0.4, ease: "back.out(3)", clearProps: "transform" }, 1.45 + Math.min(1.6, text.length * 0.025));
         m.restores.push(() => { subject.textContent = text; });
       }
     }
@@ -352,6 +399,7 @@ const CARDS = {
 
   // The persona's emblem drops/pops/spins in, then its parts keep moving.
   personality(m, node, [a, b, c]) {
+    if (node.querySelector(".owl")) return nightOwl(m, node, [a, b, c]);
     shapeIn(m.tl, a, "pop", 0);
     shapeIn(m.tl, b, "pop", 0.1);
     shapeIn(m.tl, c, "flyRight", 0.1);
@@ -372,6 +420,47 @@ const CARDS = {
     m.tl.from(node.querySelectorAll(".summary-actions > *"), { y: 50, opacity: 0, duration: 0.5, stagger: 0.12, ease: "power3.out", clearProps: "transform,opacity" }, 0.6);
   },
 };
+
+// Lights out: two eyes open in the dark and blink, the lights come up, and then the owl gets groggy.
+function nightOwl(m, node, [a, b, c]) {
+  const { tl, player } = m;
+  const eyes = node.querySelectorAll(".owl-eye");
+  const lids = node.querySelectorAll(".owl-lid");
+  const pupils = node.querySelectorAll(".owl-pupil");
+  const scene = player.querySelector(".scene");
+  if (scene) {
+    const lights = document.createElement("div");
+    lights.className = "lights-out";
+    lights.setAttribute("aria-hidden", "true");
+    scene.before(lights);
+    m.restores.push(() => lights.remove());
+    tl.fromTo(lights, { opacity: 1 }, { opacity: 0, duration: 0.5, ease: "power2.inOut" }, 1.0);
+  }
+  const size = eyes[0]?.offsetWidth || 200;
+  const glow = (spread, blur, alpha) => `0px 0px ${Math.round(size * blur)}px ${Math.round(size * spread)}px rgba(212,255,58,${alpha})`;
+  tl.fromTo(eyes, { scaleY: 0.05, scaleX: 0.7, opacity: 0 }, { scaleY: 0.05, scaleX: 1, opacity: 1, duration: 0.25, ease: "power2.out" }, 0.15);
+  tl.to(eyes, { scaleY: 1, duration: 0.45, ease: "back.out(2.4)", stagger: 0.05 }, 0.4);
+  tl.fromTo(eyes, { boxShadow: glow(0, 0, 0) }, { boxShadow: glow(0.09, 0.33, 0.55), duration: 0.5, ease: "power2.out" }, 0.45);
+  tl.fromTo(pupils, { scale: 0.6, xPercent: 0, yPercent: 0 }, { scale: 1.15, duration: 0.5, ease: "power3.out" }, 0.5);
+  tl.fromTo(lids, { scaleY: 0 }, { scaleY: 1, duration: 0.09, yoyo: true, repeat: 1, ease: "power2.in" }, 0.85);
+  tl.to(eyes, { boxShadow: glow(0, 0.16, 0.25), duration: 0.6 }, 1.05);
+  tl.from(node.querySelector(".owl-beak"), { scale: 0, duration: 0.4, ease: "back.out(3)" }, 1.1);
+  shapeIn(tl, a, "pop", 1.0);
+  shapeIn(tl, b, "pop", 1.05);
+  shapeIn(tl, c, "flyRight", 1.05);
+  m.rise(blocks(node).slice(0, 1), 1.1);
+  m.rise(maskWords(node.querySelector("h2")), 1.15, 0.1, 0.7);
+  m.rise(blocks(node).slice(1), 1.6, 0.12);
+  // Groggy: the lids sag, the eyes wander down, one slow heavy blink, then they droop further.
+  tl.to(lids, { scaleY: 0.4, duration: 0.7, ease: "sine.inOut" }, 1.9);
+  tl.to(pupils, { scale: 1, xPercent: 6, yPercent: 22, duration: 0.8, ease: "sine.inOut" }, 1.9);
+  tl.to(lids, { keyframes: [{ scaleY: 1, duration: 0.32, ease: "sine.in" }, { scaleY: 1, duration: 0.18 }, { scaleY: 0.48, duration: 0.5, ease: "sine.out" }] }, 2.75);
+  tl.to(lids, { scaleY: 0.62, duration: 0.9, ease: "sine.inOut" }, 3.9);
+  tl.to(pupils, { xPercent: -3, yPercent: 30, duration: 0.9, ease: "sine.inOut" }, 3.9);
+  m.drift(a, 1.6, { x: 60, y: -40 }, 2.6);
+  m.drift(b, 1.6, { x: -50, y: -40 }, 2.6);
+  m.drift(c, 1.9, { x: -90 }, 2.3);
+}
 
 const ENTRANCES = {
   pop: { scale: 0, duration: 0.6, ease: "back.out(2.2)", stagger: 0.05 },
@@ -411,7 +500,7 @@ export function animateCard(gsap, card, player) {
   const context = gsap.context(() => {
     if (!recipe) return;
     const tl = gsap.timeline();
-    const m = { gsap, tl, restores, ...helpers(gsap, tl, restores) };
+    const m = { gsap, tl, restores, player, ...helpers(gsap, tl, restores) };
     recipe(m, card.node, [...player.querySelectorAll(".story-art i")]);
   }, card.node);
   return {
