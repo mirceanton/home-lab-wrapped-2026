@@ -153,6 +153,19 @@ def test_art_is_patched_in_after_done_and_totals_survive(db, monkeypatch):
     assert db.hget(m.stats_key(), "art_failed") == "1"
 
 
+def test_art_does_not_bring_back_an_expired_result(db, monkeypatch):
+    from wrapped import enrich as llm
+
+    def slow_art(result, _db):
+        db.delete(s.result_key("a/b", 2026))  # it expired while the art was being drawn
+        return {"palette": ["#000000", "#ffffff"], "shapes": [], "motion": "pop"}
+
+    monkeypatch.setattr(llm, "persona_art", slow_art)
+    db.set(s.result_key("a/b", 2026), "{}", ex=100)
+    w.add_art(db, "a/b", 2026, {"ai": {"persona": {}}, "art_status": "pending"})
+    assert not db.exists(s.result_key("a/b", 2026))
+
+
 def test_tokens_per_generation_are_recorded(db, monkeypatch):
     from wrapped import enrich as llm
     from wrapped import metrics as m

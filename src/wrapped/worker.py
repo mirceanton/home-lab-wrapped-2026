@@ -68,7 +68,8 @@ def add_art(db: redis.Redis, repo: str, year: int, result: dict) -> None:
     result["art_status"] = "done" if art else "failed"
     if art:
         result.setdefault("ai", {}).setdefault("persona", {})["art"] = art
-    db.set(s.result_key(repo, year), json.dumps(result), keepttl=True)
+    # xx: if it expired while the art was being drawn, leave it gone. Writing it back would keep it forever.
+    db.set(s.result_key(repo, year), json.dumps(result), keepttl=True, xx=True)
 
 
 def _record_tokens(db: redis.Redis, kind: str) -> None:
