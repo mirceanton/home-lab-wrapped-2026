@@ -258,11 +258,29 @@
     3
   ],
   "weekend_pct": 30,
-  "personality": {
-    "name": "The Tinkerer",
-    "why": "No pattern, just vibes and kubectl"
+  "habits": {
+    "early_pct": 15,
+    "office_pct": 38,
+    "short_pct": 0,
+    "fix_pct": 10,
+    "top_message": {
+      "text": "chore: update recylarr config",
+      "commits": 5
+    },
+    "focus": {
+      "plumbing": 19,
+      "observability": 16,
+      "ai": 2
+    },
+    "uninstalled_pct": 33
   },
   "copy": {
+    "persona": {
+      "id": "early-riser",
+      "name": "The Early Bird",
+      "why": "15% of your commits land before 8 AM. Voluntarily.",
+      "art": "02b-coffee"
+    },
     "lines": {
       "total": "Well, \u201cyou\u201d is doing a lot of work here\u2026",
       "top_artist": "You came 2nd. Out of 8. \ud83c\udfc6",

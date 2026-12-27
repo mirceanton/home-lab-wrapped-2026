@@ -29,8 +29,9 @@ The [Git logo](https://git-scm.com/community/logos) is by Jason Long and is lice
 ### Card copy
 
 - `copy` holds the captions (`copy.lines`) and genre names (`copy.genres`) picked from the handmade library in `src/wrapped/library.json`. Add or change lines there, not in the player.
-- `ai` fills what the library can't: `ai.persona.name` and `ai.persona.why` can replace the listening personality copy, and `ai.genres` names the namespaces the library doesn't know. The raw namespace always shows underneath.
-- Two captions have their own spot on the card. `You came 2nd. Out of 2. 🏆` becomes the staged two-line placing under a bot top artist, and `← late, or early?` sits next to the time of the latest-night commit. A Night Owl SRE without AI art gets the owl from the Short.
+- `ai` fills what the library can't: `ai.persona` is the listening personality of a repo where no handmade one stands out, and `ai.genres` names the namespaces the library doesn't know. The raw namespace always shows underneath.
+- Two captions have their own spot on the card. `You came 2nd. Out of 2. 🏆` becomes the staged two-line placing under a bot top artist, and `← late, or early?` sits next to the time of the latest-night commit.
+- `copy.persona` is the listening personality, with the `art` that goes with it: `owl` is the owl from the Short, anything else is a scene in `personas/`. Each scene is one module with a drawing and a GSAP timeline ([how to write one](personas/kit.js)). To add one, put its name in a persona's `art` in `library.json`. Reduced motion and link previews show the scene's last frame. A live persona gets a live emblem, or one of the fixed ones in `art.js`.
 - The player renders all of it as plain text, capped at 140 characters each. Missing, empty, or non-string values fall back to the standard card content.
 
 ## Container

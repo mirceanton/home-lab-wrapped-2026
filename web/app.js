@@ -1,5 +1,6 @@
 import { buildCards, element, label, replaceArt } from "./cards.js";
 import { animateCard, transition } from "./motion.js";
+import { loadScene, stage } from "./personas.js";
 
 const POLL_DELAY = 2_000;
 const POLL_TIMEOUT = 5 * 60_000;
@@ -43,6 +44,7 @@ let elapsed = 0;
 let previousTick;
 let frame;
 let entrance;
+let act; // the persona scene on stage
 let current;
 let toastTimer;
 let videoWarmed = "";
@@ -243,6 +245,8 @@ async function start({ rawRepo, rawYear = new Date().getFullYear(), demo, startC
       demo: demo !== undefined,
     };
     if (!identity.repo || !identity.year) throw new Error("This Wrapped is missing its repository or year.");
+    await loadScene(report.copy?.persona?.art);
+    signal.throwIfAborted();
     play(report, identity, startCard);
     if (demo === undefined && !RENDER && report.art_status === "pending") waitForArt(identity);
   } catch (error) {
@@ -287,9 +291,15 @@ function schedule() {
   }
 }
 
-function showCard(target) {
+function leaveCard() {
+  act?.pause();
+  act = undefined;
   entrance?.revert();
   entrance = undefined;
+}
+
+function showCard(target) {
+  leaveCard();
   const gsap = window.gsap;
   const animated = Boolean(gsap) && !motion.matches;
   const wipe = animated && player.dataset.theme && target !== index
@@ -318,6 +328,7 @@ function showCard(target) {
     segment.style.transform = `scaleX(${position < index || last ? 1 : 0})`;
   });
   updateAutoplay();
+  act = gsap ? stage(gsap, card.node, !animated) : null;
   wipe?.();
   if (animated) entrance = animateCard(gsap, card, player);
   if (index >= VIDEO_WARM_CARD) warmVideo();
@@ -428,8 +439,7 @@ function returnToForm() {
   activeRequest?.abort();
   activeRequest = null;
   stopTicking();
-  entrance?.revert();
-  entrance = undefined;
+  leaveCard();
   const url = new URL(location.href);
   for (const key of ["demo", "repo", "year", "card"]) url.searchParams.delete(key);
   history.replaceState(null, "", url);
@@ -458,8 +468,8 @@ document.addEventListener("visibilitychange", schedule);
 motion.addEventListener("change", () => {
   if (player.hidden || !motion.matches) return;
   paused = true;
-  entrance?.revert();
-  entrance = undefined;
+  act?.progress(1).pause();
+  leaveCard();
   updateAutoplay();
   schedule();
 });
@@ -487,7 +497,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-// GSAP loads async. The video renderer needs the motion, so in that mode it waits for it.
+// GSAP loads async. The renderer needs it, for the motion or for the last frame of a persona scene.
 function gsapLoaded() {
   const script = document.querySelector('script[src*="/gsap"]');
   if (window.gsap || !script) return Promise.resolve();
@@ -498,7 +508,7 @@ function gsapLoaded() {
 }
 
 const params = new URLSearchParams(location.search);
-(RENDER === "video" ? gsapLoaded() : Promise.resolve()).then(() => {
+(RENDER ? gsapLoaded() : Promise.resolve()).then(() => {
   if (params.has("demo")) start({ demo: params.get("demo") });
   else if (params.has("repo")) {
     const card = Number.parseInt(params.get("card") ?? "0", 10);

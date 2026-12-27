@@ -22,19 +22,23 @@ See `fixtures/*.json` for real examples.
 | `peak {day, hour, commits}` | busiest weekday + hour slot | peak listening |
 | `busiest_month {month, commits}`, `months[12]`, `hours[24]` | your commits by month / hour | charts |
 | `weekend_pct` | share of your commits on Sat/Sun | |
-| `personality {name, why}` | Night Owl SRE / Delegator / Weekend Warrior / Nine-to-Fiver / Tinkerer | listening personality |
+| `habits.early_pct / office_pct / short_pct / fix_pct` | share of your commits from 05:00 to 07:59, on weekdays 09:00 to 17:59, with a message of 12 characters or fewer, and with a message that says fix | listening personality |
+| `habits.top_message {text, commits}` | your most used commit message | listening personality |
+| `habits.focus {ai, observability, media, plumbing}` | share of your commits that touched an app of that kind (plumbing = cluster, network, storage, certs, DNS); themes you never touched are missing | listening personality |
+| `habits.uninstalled_pct` | share of the tried apps that you removed, not counting apps that left in a commit that removed five or more: that's a cluster split or a rebuild. `null` when `apps` is | listening personality |
 
-Nullable: `apps`, `you.name`, `night_owl.latest`, `peak`, `peak_hour`, `busiest_month` (empty year, except `apps`).
+Nullable: `apps`, `habits.top_message`, `you.name`, `night_owl.latest`, `peak`, `peak_hour`, `busiest_month` (empty year, except `apps`).
 
 ## `copy` block
 
 Added by the worker (and the CLI) after the stats, from the handmade library in `src/wrapped/library.json`.
 Each slot has a few options; the repo and year decide which one shows, so a re-run says the same thing.
 The words are ours but the names in them come from the repo, so render as text only here too.
-Reports cached before the library existed don't have it.
+Reports cached before the library existed don't have it, and have a `personality {name, why}` instead.
 
 | Field | Meaning |
 |---|---|
+| `copy.persona {id, name, why, art}` | the listening personality that fits best. `art` is its animation: `owl`, or a scene in `web/personas/`; missing on the fallback. `fallback: true` when nothing stood out, and then `ai.persona` wins if there is one |
 | `copy.lines.{total, top_artist, genres, on_repeat, bot_favourite, apps, night_owl, peak, summary}` | one caption per card, each ≤ 140 chars; missing when no line fits the numbers. Backticks mark code |
 | `copy.genres {raw: friendly}` | genre names for `top_genres[].name`; missing for namespaces the library doesn't know |
 
@@ -46,7 +50,7 @@ the deterministic fields when a key is missing.
 
 | Field | Meaning |
 |---|---|
-| `ai.persona {name, why}` | replaces `personality` on the persona card when present |
+| `ai.persona {name, why}` | only when no handmade persona fits (`copy.persona.fallback`) |
 | `ai.persona.art {palette, shapes, motion}` | emblem recipe from `LLM_ART_MODEL`, validated by `enrich.clean_art`, drawn by `web/art.js` |
 | `art_status` | `pending` while the worker is still generating the art, then `done` or `failed`; absent when art is off |
 | `art_model` | Model that drew the persona art (`LLM_ART_MODEL`); absent when art is off |

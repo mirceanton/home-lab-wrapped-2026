@@ -259,11 +259,30 @@
     0
   ],
   "weekend_pct": 16,
-  "personality": {
-    "name": "The Delegator",
-    "why": "Bots wrote 80% of the history. You just approve PRs"
+  "habits": {
+    "early_pct": 5,
+    "office_pct": 54,
+    "short_pct": 0,
+    "fix_pct": 47,
+    "top_message": {
+      "text": "chore(renovate): Update config",
+      "commits": 9
+    },
+    "focus": {
+      "plumbing": 22,
+      "ai": 17,
+      "media": 14,
+      "observability": 7
+    },
+    "uninstalled_pct": 40
   },
   "copy": {
+    "persona": {
+      "id": "office-hours",
+      "name": "Definitely Working 😉",
+      "why": "Your manager says hi",
+      "art": "04b-punchclock"
+    },
     "lines": {
       "total": "Your keyboard was involved in 690 of them",
       "top_artist": "Your top artist doesn't have hands",

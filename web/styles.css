@@ -739,6 +739,13 @@ body[data-render] .render-credit strong { color: var(--accent); }
 .card.personality h2.long-name { font-size: 9cqw; }
 .personality-art { width: 44cqw; aspect-ratio: 1; }
 .personality-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* A persona scene is as wide as the text and may draw up to the card's edges. */
+.personality-art:has(.persona-scene) { width: 85cqw; aspect-ratio: 160 / 100; }
+.scene:has(.persona-scene) { overflow: visible; }
+.card.personality:has(.persona-scene) h2 { font-size: 14cqw; }
+.card.personality:has(.persona-scene) h2.compact-name { font-size: 12.4cqw; }
+.card.personality:has(.persona-scene) h2.long-name { font-size: 9cqw; }
+.player:has(.persona-scene) .story-art i:nth-child(3) { display: none; }
 
 /* Top artist: share of all commits, and where you placed. */
 .artist-share { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 1.6cqw; }

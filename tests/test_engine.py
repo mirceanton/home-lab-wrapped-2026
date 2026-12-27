@@ -113,7 +113,35 @@ def test_latest_night_skips_dependency_bumps(tmp_path):
     assert r["night_owl"]["commits"] == 2
     assert r["night_owl"]["latest"]["time"] == "03:57"
     assert r["night_owl"]["latest"]["subject"].startswith("revert(maker)")
-    assert r["personality"]["name"] == "The Night Owl SRE"
+    assert r["habits"]["fix_pct"] == 50 and r["habits"]["focus"] == {"ai": 100}
+
+
+def test_habits(tmp_path):
+    repo = str(tmp_path)
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    for i, message in enumerate(("wip", "wip", "fix: dns", "feat(plex): move it to the other node")):
+        commit(repo, ["apps/media/plex/ks.yaml"] if i else ["apps/network/cilium/ks.yaml", "apps/media/plex/ks.yaml"],
+               "Me", f"2026-03-0{i + 2}T0{i + 5}:30:00+00:00", message=message)
+    h = report(repo, 2026)["habits"]
+    assert h["early_pct"] == 75 and h["office_pct"] == 0  # 05:30, 06:30, 07:30 and 08:30
+    assert h["short_pct"] == 75 and h["fix_pct"] == 25
+    assert h["top_message"] == {"text": "wip", "commits": 2}
+    assert h["focus"] == {"media": 100, "plumbing": 25}
+
+
+def test_a_moving_day_is_not_uninstalling(tmp_path):
+    repo = str(tmp_path)
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    apps = ["plex", "immich", "miniflux", "grafana", "homer", "gitea", "n8n", "vault"]
+    commit(repo, [f"apps/default/{a}/ks.yaml" for a in apps], "Me", "2025-06-01T12:00:00+00:00")
+    subprocess.run(["git", "-C", repo, "rm", "-rq", "apps/default/homer"], check=True)
+    commit(repo, ["README.md"], "Me", "2026-02-01T12:00:00+00:00")
+    r = report(repo, 2026)
+    assert r["apps"]["removed"] == 1 and r["habits"]["uninstalled_pct"] == 12  # 1 of 8
+    subprocess.run(["git", "-C", repo, "rm", "-rq", *(f"apps/default/{a}" for a in apps[:4] + ["gitea"])], check=True)
+    commit(repo, ["README.md"], "Me", "2026-03-01T12:00:00+00:00", message="split the cluster")
+    r = report(repo, 2026)
+    assert r["apps"]["removed"] == 6 and r["habits"]["uninstalled_pct"] == 33  # homer, of the 3 that didn't move
 
 
 def test_apps_that_came_and_went_mid_year(tmp_path):

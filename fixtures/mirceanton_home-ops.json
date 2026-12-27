@@ -245,11 +245,30 @@
     161
   ],
   "weekend_pct": 29,
-  "personality": {
-    "name": "The Night Owl SRE",
-    "why": "Your uptime beats your sleep time"
+  "habits": {
+    "early_pct": 0,
+    "office_pct": 23,
+    "short_pct": 1,
+    "fix_pct": 44,
+    "top_message": {
+      "text": "style: fix lint",
+      "commits": 17
+    },
+    "focus": {
+      "ai": 26,
+      "media": 18,
+      "plumbing": 12,
+      "observability": 11
+    },
+    "uninstalled_pct": 43
   },
   "copy": {
+    "persona": {
+      "id": "night-owl",
+      "name": "The Night Owl SRE",
+      "why": "Your uptime beats your sleep time",
+      "art": "owl"
+    },
     "lines": {
       "total": "Your keyboard was involved in 1,519 of them",
       "top_artist": "Your top artist doesn't have hands",

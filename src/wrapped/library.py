@@ -1,4 +1,4 @@
-"""The handmade copy: genre names and card captions, picked from library.json.
+"""The handmade copy: personas, genre names and card captions, picked from library.json.
 
 Every slot has a few options. Which one a Wrapped gets depends only on the repo, the year and the
 slot, so a re-run after the cache expired, the video and the link previews all say the same thing.
@@ -6,6 +6,10 @@ slot, so a re-run after the cache expired, the video and the link previews all s
 To add a line, add it to library.json. A caption group shows when its "when" (a rule in
 rules()) holds, first match wins. {slots} are filled from slots(); a line whose slot is missing, or
 is a count below 2, is skipped, so no line has to deal with "1 commits".
+
+A persona has a "stat" (see stats()) and two values of it: "from", where it starts to be unusual, and
+"to", where it defines the repo. Those come from 32 popular home-ops repos. The persona furthest along
+its own scale wins; its name, line and animation (web/personas/<art>.js) are picked separately.
 """
 from __future__ import annotations
 
@@ -19,6 +23,8 @@ import string
 LIBRARY = json.loads(pathlib.Path(__file__).with_name("library.json").read_text(encoding="utf-8"))
 WEEKDAYS = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday"}
 MAX_LINE = 140  # what the player shows
+MAX_NAME = 40
+MIN_COMMITS = 10  # fewer of yours than this and every percentage is noise
 
 
 def _key(namespace: str) -> str:
@@ -28,6 +34,15 @@ def _key(namespace: str) -> str:
 
 
 GROUP_OF = {_key(name): group for group, entry in LIBRARY["genres"].items() for name in (group, *entry["aliases"])}
+
+
+# Which kind of work a genre is, for the personas
+THEMES = {"ai": "ai", "observability": "observability", "media": "media", "downloads": "media",
+          **dict.fromkeys(("kube", "network", "storage", "cert-manager", "dns", "flux", "vpn"), "plumbing")}
+
+
+def theme_of(namespace: str) -> str | None:
+    return THEMES.get(GROUP_OF.get(_key(namespace), ""))
 
 
 def _index(report: dict, slot: str, n: int) -> int:
@@ -109,6 +124,57 @@ def rules(r: dict) -> dict[str, bool]:
     }
 
 
+def stats(r: dict) -> dict[str, float]:
+    """What the personas are scored on: percentages, except the streak in days."""
+    yours, habits = r["you"]["commits"] or 1, r.get("habits") or {}
+    focus, repeat = habits.get("focus") or {}, r.get("on_repeat") or []
+    return {
+        "night": (r.get("night_owl") or {}).get("pct") or 0,
+        "early": habits.get("early_pct") or 0,
+        "weekend": r.get("weekend_pct") or 0,
+        "office": habits.get("office_pct") or 0,
+        "bots": r["totals"]["bot_share"],
+        "uninstalled": habits.get("uninstalled_pct") or 0,
+        "streak": r["you"].get("longest_streak") or 0,
+        **{theme: focus.get(theme) or 0 for theme in set(THEMES.values())},
+        "top_app": 100 * repeat[0]["commits"] / yours if repeat else 0,
+        "short": habits.get("short_pct") or 0,
+        "fix": habits.get("fix_pct") or 0,
+        "month": 100 * max(r.get("months") or [0]) / yours,
+    }
+
+
+def persona(report: dict) -> dict:
+    """The persona that fits best. "fallback" is set when nothing stands out and a live one may do better."""
+    values, best, score = stats(report), None, 0.0
+    for entry in LIBRARY["personas"]:
+        if entry.get("fallback"):
+            continue
+        reached = (values[entry["stat"]] - entry["from"]) / (entry["to"] - entry["from"])
+        if reached > score:
+            best, score = entry, reached
+    if best is None or report["you"]["commits"] < MIN_COMMITS:
+        best = next(p for p in LIBRARY["personas"] if p.get("fallback"))
+
+    pct = round(values.get(best.get("stat"), 0))
+    message = (report.get("habits") or {}).get("top_message") or {}
+    text = message.get("text") or ""
+    fill = slots(report) | {
+        "pct": pct, "rest": 100 - pct, "streak": values["streak"],
+        "month": (report.get("busiest_month") or {}).get("month"),
+        "message": text if 0 < len(text) <= 40 else None, "message_commits": message.get("commits"),
+    }
+
+    def pick(slot: str, options: list[str]) -> str | None:
+        return options[_index(report, f"persona:{slot}", len(options))] if options else None
+
+    name = pick("name", [n for n in (_fill(line, fill) for line in best["names"]) if n and len(n) <= MAX_NAME])
+    # "It Was DNS" doesn't need "It was DNS. You'd know." under it
+    lines = [x for x in (_fill(line, fill) for line in best["lines"]) if x and name.lower() not in x.lower()]
+    out = {"id": best["id"], "name": name, "why": pick("line", lines), "art": pick("art", best["art"])}
+    return {k: v for k, v in out.items() if v} | ({"fallback": True} if best.get("fallback") else {})
+
+
 def _fill(line: str, values: dict) -> str | None:
     used = {field for _, field, _, _ in string.Formatter().parse(line) if field}
     if any(values[f] is None or isinstance(values[f], int) and values[f] < 2 for f in used):
@@ -134,4 +200,4 @@ def lines(report: dict) -> dict[str, str]:
 
 def write(report: dict) -> dict:
     """The report's "copy" block."""
-    return {"lines": lines(report), "genres": genres(report)}
+    return {"persona": persona(report), "lines": lines(report), "genres": genres(report)}
