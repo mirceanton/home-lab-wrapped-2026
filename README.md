@@ -27,7 +27,9 @@ browser ──> web (static player) ──> api ──XADD──> Dragonfly stre
 - **renderer** (`src/wrapped/renderer.py`): headless Chromium + ffmpeg, scaled 0..N by KEDA like the workers. Takes
   render jobs from the `wrapped:renders` stream (queued by the api), renders a card's 1200x630 link preview or the
   whole story as an MP4 by driving the real web player (`?render=png|video`), and uploads them to an S3-compatible
-  bucket (Cloudflare R2) that serves them publicly. It keeps nothing on disk. The video is not a screen recording:
+  bucket (Cloudflare R2) that serves them publicly. It keeps nothing on disk. `src/wrapped/player.py` is the only
+  part that knows how to drive the player ([what the player tells it](web/README.md#render-mode)), and
+  `src/wrapped/output.py` makes the files. The video is not a screen recording:
   `src/wrapped/clock.js` puts the player's timers, animation frames, GSAP and CSS animations on a virtual clock, and
   the renderer steps it one frame at a time (1/30 s), screenshots each frame and pipes it to ffmpeg. Every frame is
   exact whatever the load, and the time it takes depends only on the CPU: `RENDER_VIDEO_WORKERS` pages render
@@ -42,8 +44,9 @@ PYTHONPATH=src python3 -m wrapped.cli /tmp/home-ops.git --year 2026
 
 `web/demo/mirceanton_home-ops.json` is a real output. The tests and the player's demo use it.
 
-`tests/test_player.py` renders the real player in a real browser. It needs Chromium (`playwright install chromium`, or
-`CHROMIUM_PATH`) and downloads GSAP once; without them it is skipped, except in CI (`BROWSER_TESTS=required`).
+`tests/test_player.py` renders the real player in a real browser. It needs ffmpeg and Chromium (`playwright install
+chromium`, or `CHROMIUM_PATH`) and downloads GSAP once; what is missing is skipped, except in CI
+(`BROWSER_TESTS=required`).
 
 ## Configuration (env)
 

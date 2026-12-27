@@ -12,7 +12,21 @@ python3 -m http.server 8080 --directory web
 
 The demos play the reports in `demo/` without the API. Use `?demo=mirceanton_home-ops` for a standard report and `?demo=ai-sample` for the Mircea report with an AI persona and AI captions, as cached before the library existed. [Standard demo](http://localhost:8080/?demo=mirceanton_home-ops) · [AI demo](http://localhost:8080/?demo=ai-sample)
 
-Use the left or right side of the story, the arrow buttons, or the arrow keys to navigate. Autoplay advances every five seconds until the summary. Use the center button to pause or resume. Reduced-motion mode starts paused and skips animated transitions. Share links such as `/?repo=owner/name&year=2026&card=3` open the repository's Wrapped automatically, starting at that card. The Share button in the header shares the card on screen as `/s/owner/name/2026/3`, served by the renderer so it has a link preview. It uses the native share sheet where available and copies the link elsewhere. The summary card's "Download video" fetches `/s/owner/name/2026/wrapped.mp4`. Neither is available for `?demo=` runs. `?render=png|video` is for the renderer: it hides the controls, adds a footer, waits up to ten seconds for GSAP, and exposes `window.__wrapped`.
+Use the left or right side of the story, the arrow buttons, or the arrow keys to navigate. Autoplay advances every five seconds until the summary. Use the center button to pause or resume. Reduced-motion mode starts paused and skips animated transitions. Share links such as `/?repo=owner/name&year=2026&card=3` open the repository's Wrapped automatically, starting at that card. The Share button in the header shares the card on screen as `/s/owner/name/2026/3`, served by the renderer so it has a link preview. It uses the native share sheet where available and copies the link elsewhere. The summary card's "Download video" fetches `/s/owner/name/2026/wrapped.mp4`. Neither is available for `?demo=` runs.
+
+## Render mode
+
+`?render=png|video` is for the renderer, and `src/wrapped/player.py` is the only code that uses it. It hides the controls, adds a footer, and waits up to ten seconds for GSAP before the story starts. `png` stays on the card in `card`; `video` plays, on the renderer's own clock (`src/wrapped/clock.js`). Once the story is on screen and its fonts are loaded, the player states the facts the renderer needs in `window.__wrapped`:
+
+| Field | Meaning |
+|---|---|
+| `ready` | always `true`: the object only exists once there is something to capture |
+| `count` | the number of cards |
+| `index` | the card on screen, from 0 |
+| `lastCardAt` | seconds from the start until autoplay reaches the last card, where the story stays |
+| `colors` | `background`, `color` and `--accent` of the card on screen, as style properties |
+
+Change timing or colours here freely. To rename or drop a field, change `player.py` with it, and deploy the web image first.
 
 ## API contract
 

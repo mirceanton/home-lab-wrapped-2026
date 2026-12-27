@@ -1,10 +1,11 @@
 """The renderer drives the real player in web/ in a real browser.
 
-Needs Chromium (CHROMIUM_PATH, or the one Playwright installed) and, for the cards that move, GSAP: the
+Needs Chromium (CHROMIUM_PATH, or the one Playwright installed), ffmpeg and, for the cards that move, GSAP: the
 exact file index.html asks for, checked against its SRI hash and kept in the temp directory, so only the
 first run needs the internet. What is missing is skipped, or fails with BROWSER_TESTS=required (CI)."""
 import asyncio
 import base64
+import contextlib
 import functools
 import hashlib
 import http.server
@@ -12,21 +13,26 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import struct
+import subprocess
 import tempfile
 import threading
 import urllib.request
 
 import pytest
 
-from wrapped import renderer
+from wrapped import output
 from wrapped import settings as s
+from wrapped.output import END_HOLD, FPS, Renderer
+from wrapped.player import Player
 
 WEB = pathlib.Path(__file__).parents[1] / "web"
 REPORT = json.loads((WEB / "demo" / "mirceanton_home-ops.json").read_text())
 REPO, YEAR = REPORT["repo"], REPORT["year"]
 SCENE = {**REPORT, "copy": {"persona": {"name": "The Early Riser", "why": "Up before cron", "art": "02a-rooster"}}}
 PERSONALITY = 9  # the personality card of these reports
+SHORT = {"repo": REPO, "year": YEAR, "totals": {"commits": 1234, "bot_commits": 700, "bot_share": 56.7}}  # 3 cards
 
 
 def missing(what):
@@ -37,9 +43,15 @@ def missing(what):
 
 @pytest.fixture(scope="session")
 def web():
+    policy = re.search(r'Content-Security-Policy "([^"]+)"', (WEB / "nginx.conf").read_text())[1]
+
     class Quiet(http.server.SimpleHTTPRequestHandler):
         def log_message(self, *_):
             pass
+
+        def end_headers(self):
+            self.send_header("Content-Security-Policy", policy)
+            super().end_headers()
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(WEB)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -53,11 +65,11 @@ def browser():
     pytest.importorskip("playwright")
 
     async def launch():
-        r = renderer.Renderer()
+        player = Player()
         try:
-            await r.start()
+            await player.start()
         finally:
-            await r.stop()
+            await player.stop()
     try:
         asyncio.run(launch())
     except Exception as e:
@@ -85,14 +97,11 @@ def gsap():
 @pytest.fixture
 def run(web, browser, monkeypatch):
     """run(job, gsap): job(renderer) with the CDN answering `gsap` (None: blocked, "never": no answer).
-    renderer.seen has what was on each page, by its URL, as its context closed."""
+    Also returns what was on each page as it closed."""
     monkeypatch.setattr(s, "WEB_URL", web)
+    seen = []
 
-    class Watched(renderer.Renderer):
-        def __init__(self, gsap):
-            super().__init__()
-            self.gsap, self.seen = gsap, []
-
+    class Watched(Player):
         async def cdn(self, route):
             if self.gsap is None:
                 await route.abort()
@@ -100,13 +109,13 @@ def run(web, browser, monkeypatch):
                 await route.fulfill(body=self.gsap, content_type="text/javascript",
                                     headers={"access-control-allow-origin": "*"})
 
-        async def context(self, *args, **options):
-            ctx = await super().context(*args, **options)
-            close = ctx.close
-
-            async def look_and_close():
+        @contextlib.asynccontextmanager
+        async def _context(self, *args, **options):
+            async with super()._context(*args, **options) as ctx:
+                self.contexts.append(ctx)
+                yield ctx
                 for page in ctx.pages:
-                    self.seen.append(await page.evaluate("""() => ({
+                    seen.append(await page.evaluate("""() => ({
                       colors: ((style) => [style.backgroundImage, style.color])(
                         getComputedStyle(document.getElementById("player") ?? document.body)),
                       gsap: Boolean(window.gsap),
@@ -115,16 +124,15 @@ def run(web, browser, monkeypatch):
                       scenes: (window.gsap?.globalTimeline.getChildren(false, false, true) ?? [])
                         .map((tl) => [tl.duration(), tl.progress()]),
                     })"""))
-                await close()
-            ctx.close = look_and_close
-            return ctx
 
     def go(job, gsap):
         async def main():
-            r = Watched(gsap)
+            player = Watched()
+            player.gsap, player.contexts = gsap, []
+            r = Renderer(player)
             await r.start()
             try:
-                return await job(r), r.seen
+                return await job(r), seen
             finally:
                 await r.stop()
         return asyncio.run(main())
@@ -160,8 +168,9 @@ def test_preview_wears_the_colours_of_its_card(run, card):
 
 def test_a_colour_can_only_be_a_colour(run):
     hostile = {"background": "red } </style><script>document.title = 1</script>", "color": "url(x)"}
-    png, [page] = run(lambda r: r.preview(REPO, YEAR, b"", hostile), None)
-    assert size(png) == (1200, 630) and page["colors"] == ["none", "rgb(255, 250, 252)"]
+    page = "<title>ours</title><body style='color: rgb(1, 2, 3)'>"
+    png, [page] = run(lambda r: r.player.sheet(page, hostile, {"width": 1200, "height": 630}), None)
+    assert size(png) == (1200, 630) and page["colors"] == ["none", "rgb(1, 2, 3)"]
 
 
 def test_no_such_card(run):
@@ -171,8 +180,8 @@ def test_no_such_card(run):
 
 def test_blocked_gsap_only_costs_the_motion(run):
     async def job(r):
-        ctx, page, _ = await r.video_page(REPO, YEAR, SCENE)
-        await ctx.close()
+        async with r.player.story(REPO, YEAR, SCENE, fps=FPS, hold=END_HOLD) as [frames]:
+            assert await anext(frames)
         return await r.og(REPO, YEAR, PERSONALITY, SCENE)
 
     png, (video, card, _) = run(job, None)
@@ -185,11 +194,67 @@ def test_blocked_gsap_only_costs_the_motion(run):
 def test_gsap_that_never_answers_only_costs_the_motion(run):
     async def job(r):
         async def video():
-            ctx, *_ = await r.video_page(REPO, YEAR, REPORT)
-            await ctx.close()
+            async with r.player.story(REPO, YEAR, REPORT, fps=FPS, hold=END_HOLD) as [frames]:
+                assert await anext(frames)
         png, _ = await asyncio.gather(r.og(REPO, YEAR, 1, REPORT), video())
         return png
 
     png, seen = run(job, "never")
     assert size(png) == (1200, 630)
     assert {page["theme"] for page in seen} == {"commits", "intro", None}
+
+
+def test_every_card_holds_exactly_as_long(run, gsap):
+    async def job(r):
+        async with r.player.story(REPO, YEAR, REPORT, fps=FPS, hold=END_HOLD) as [_]:
+            return await r.player.contexts[0].pages[0].evaluate("""(fps) => {
+              const starts = [];
+              window.__clock.begin(fps);
+              for (let n = 0; n <= window.__wrapped.lastCardAt * fps; n += 1) {
+                window.__clock.to(n);
+                if (window.__wrapped.index === starts.length) starts.push(n);
+              }
+              return starts;
+            }""", FPS)
+
+    starts, _ = run(job, gsap)
+    assert starts == [n * 5 * FPS for n in range(11)]
+
+
+def test_the_story_is_the_same_in_any_number_of_parts(run, gsap, monkeypatch):
+    monkeypatch.setattr(s, "RENDER_VIDEO_SCALE", 1)
+
+    async def job(r):
+        async def read(frames, ctx):
+            # The page behind each frame, not its pixels: those can differ by a rounding in the rasteriser.
+            look = "[window.__wrapped.index, document.querySelector('main').innerHTML]"
+            return [(*await ctx.pages[0].evaluate(look), frame) async for frame in frames]
+
+        async def story(parts):
+            r.player.contexts.clear()
+            async with r.player.story(REPO, YEAR, SHORT, fps=10, hold=3, parts=parts) as runs:
+                return await asyncio.gather(*map(read, runs, r.player.contexts))
+        return await story(1), await story(3)
+
+    ([whole], parts), _ = run(job, gsap)
+    assert [index for index, *_ in whole] == [0] * 50 + [1] * 50 + [2] * 30
+    assert [len(part) for part in parts] == [43, 44, 43]
+    joined = [frame for part in parts for frame in part]
+    assert [n for n, (a, b) in enumerate(zip(whole, joined)) if a[:2] != b[:2]] == []
+    assert len({frame for *_, frame in whole}) > 60  # it moves
+
+
+def test_video(run, gsap, monkeypatch, tmp_path):
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        missing("no ffmpeg")
+    monkeypatch.setattr(s, "RENDER_VIDEO_SCALE", 1)
+    monkeypatch.setattr(s, "RENDER_VIDEO_WORKERS", 2)
+    monkeypatch.setattr(output, "FPS", 10)  # to be quick
+    out = tmp_path / "wrapped.mp4"
+    run(lambda r: r.video(REPO, YEAR, SHORT, out), gsap)
+    probe = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-of", "json", "-show_entries",
+                            "stream=codec_name,width,height,r_frame_rate,nb_read_frames", str(out)],
+                           capture_output=True, check=True, text=True)
+    assert json.loads(probe.stdout)["streams"] == [{"codec_name": "h264", "width": 1080, "height": 1920,
+                                                    "r_frame_rate": "10/1", "nb_read_frames": "130"}]
+    assert list(tmp_path.iterdir()) == [out]

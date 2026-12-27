@@ -19,11 +19,12 @@ jobs:
         ports: ["6379:6379"]
     env:
       TEST_REDIS_URL: redis://localhost:6379/1
-      BROWSER_TESTS: required # fail instead of skipping when the browser or GSAP is missing
+      BROWSER_TESTS: required # fail instead of skipping when the browser, ffmpeg or GSAP is missing
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with: { python-version: "3.15" }
       - run: pip install -e ".[api,worker,renderer]" pytest
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: playwright install --with-deps chromium
       - run: pytest -q

@@ -31,7 +31,7 @@ const motion = matchMedia("(prefers-reduced-motion: reduce)");
 const shareButton = byId("share");
 const toast = byId("toast");
 const SHARE_TAG = "@mirceanton";
-// ?render=png|video is used by the renderer service: no chrome, and window.__wrapped for it to drive.
+// ?render=png|video is used by the renderer service: no chrome, and window.__wrapped (see below).
 const RENDER = new URLSearchParams(location.search).get("render");
 if (RENDER === "png" || RENDER === "video") document.body.dataset.render = RENDER;
 
@@ -41,7 +41,7 @@ let segments = [];
 let index = 0;
 let paused = motion.matches;
 let elapsed = 0;
-let previousTick;
+let startedAt; // when the card came up, on the clock tick() gets
 let frame;
 let entrance;
 let act; // the persona scene on stage
@@ -263,7 +263,7 @@ async function start({ rawRepo, rawYear = new Date().getFullYear(), demo, startC
 function stopTicking() {
   cancelAnimationFrame(frame);
   frame = undefined;
-  previousTick = undefined;
+  startedAt = undefined;
 }
 
 function updateAutoplay() {
@@ -274,11 +274,15 @@ function updateAutoplay() {
 }
 
 function tick(timestamp) {
-  if (previousTick !== undefined) elapsed += timestamp - previousTick;
-  previousTick = timestamp;
+  startedAt ??= timestamp - elapsed;
+  elapsed = timestamp - startedAt;
   if (!motion.matches) segments[index].style.transform = `scaleX(${Math.min(1, elapsed / CARD_DURATION)})`;
   if (elapsed >= CARD_DURATION) {
+    const due = startedAt + CARD_DURATION;
     showCard(index + 1);
+    // The next tick starts its clock, which is a frame late. A visitor can't tell, but in the video every
+    // card would last a frame too long.
+    if (RENDER === "video") startedAt = due;
   } else {
     frame = requestAnimationFrame(tick);
   }
@@ -388,12 +392,23 @@ function play(report, identity, startCard = 0) {
   delete player.dataset.theme;
   showCard(startCard < cards.length ? startCard : 0);
   scene.focus({ preventScroll: true });
-  if (RENDER) {
-    Object.defineProperty(window, "__wrapped", {
-      configurable: true,
-      value: { ready: true, count: cards.length, get index() { return index; } },
-    });
-  }
+  if (RENDER) stateFacts();
+}
+
+// All the renderer knows about the player (src/wrapped/player.py), described in README.md. It appears
+// once the story is on screen with the fonts of every card loaded.
+async function stateFacts() {
+  await Promise.allSettled([...document.fonts].map((font) => font.load()));
+  window.__wrapped = {
+    ready: true,
+    count: cards.length,
+    lastCardAt: ((cards.length - 1) * CARD_DURATION) / 1000,
+    get index() { return index; },
+    get colors() {
+      const style = getComputedStyle(player);
+      return { background: style.background, color: style.color, "--accent": style.getPropertyValue("--accent") };
+    },
+  };
 }
 
 function say(message) {
