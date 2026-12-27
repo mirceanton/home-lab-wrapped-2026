@@ -3,16 +3,20 @@
 Turns the git history of a home-ops style GitOps repo into a "Wrapped" report.
 Only needs git, and works on bare, blobless clones (tree + commit data only).
 
-App detection follows the common home-ops convention: a Flux Kustomization file
-named ks.yaml / app.ks.yaml / *.ks.yaml, where the app is the directory that
-holds it and its "genre" (namespace) is the directory above. Repos without
-ks.yaml files fall back to <ns>/<app>/app/helmrelease.yaml. App names are then
-canonicalised (see canonical_apps) so one app is counted once.
+App detection only looks at paths (see clue() and apps_in()). The common home-ops
+convention comes first: a Flux Kustomization file named ks.yaml / app.ks.yaml /
+*.ks.yaml, where the app is the directory that holds it and its "genre" (namespace)
+is the directory above. HelmReleases, then charts and plain workloads, cover the
+repos that don't use it. The year is replayed commit by commit, reading each state of
+the tree on its own, so apps that change folder, layout or name stay one app (see
+replay()). Names are then canonicalised (see canonical_apps) so one app is counted
+once. A repo we can't read gets no app numbers at all.
 """
 from __future__ import annotations
 
 import collections
 import datetime as dt
+import functools
 import os
 import re
 import subprocess
@@ -28,7 +32,15 @@ AI_EMAILS = {"noreply@anthropic.com", "cursoragent@cursor.com", "openhands@all-h
 # app named after the namespace only with one of these stems; gateway.ks.yaml,
 # worker-pool.ks.yaml and friends are namespace plumbing.
 NS_LEVEL_APP_STEMS = {"app", "operator", "jobs", "ks"}
-HR_RE = re.compile(r"(^|/)helm-?release\.ya?ml$", re.I)
+RELEASE_RE = re.compile(r"(helm-?release|release|hr)([-.].*)?\.ya?ml$", re.I)
+WORKLOAD_RE = re.compile(
+    r"(chart|(deployment|deploy|statefulset|sts|daemonset|ds|cronjob|cron)([-.].*)?)\.ya?ml$", re.I)
+RENAME_RE = re.compile(r"\brenam|\brebrand", re.I)
+# Words in an app's name that say what it is, not which one
+GENERIC = {"operator", "controller", "gateway", "server", "exporter", "system", "mcp", "agent", "cluster",
+           "app", "api", "web", "db", "config", "proxy", "crds"}
+# Folders that hold manifests without deploying an app
+NOT_DEPLOYED = {"components", "templates", "bootstrap", "common", "patches", "ansible", "terraform"}
 # Dependency bumps pushed under a human's name (Renovate-style "update x ( 1.0 → 1.1 )"): not a late night.
 BUMP_RE = re.compile(r"\bupdate\b.*(?:→|->)|^chore\(deps\)", re.I)
 DEP_RE = re.compile(
@@ -37,7 +49,7 @@ DEP_RE = re.compile(
 # Path segments that are never an app or a genre
 NOISE = {"apps", "app", "kubernetes", "cluster", "clusters", "base", "components",
          "templates", "flux", "main", "resources", "config", "runners", "operator",
-         "instance", "cluster-apps", "kustomize", "overlays", "default"}
+         "instance", "cluster-apps", "kustomize", "overlays", "default", "crds"}
 
 GIT_ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
 
@@ -67,55 +79,229 @@ def is_ai(name: str, email: str = "") -> bool:
             or email.endswith("+copilot@users.noreply.github.com"))
 
 
+# Paths repeat from commit to commit; the caches are bounded because the worker is long-lived.
+@functools.lru_cache(maxsize=50_000)
 def app_of(path: str) -> tuple[str, str] | None:
-    """Map a ks.yaml or helmrelease.yaml path to (genre, app).
+    """Map a ks.yaml or release file (helmrelease.yaml, hr.yaml, Chart.yaml...) path to (genre, app).
 
     apps/media/jellyfin/ks.yaml                 -> ('media', 'jellyfin')
     apps/media/jellyfin/app/helmrelease.yaml    -> ('media', 'jellyfin')
     apps/main/media/apps/jellyfin/ks.yaml       -> ('media', 'jellyfin')
     apps/konflate/app.ks.yaml                   -> ('konflate', 'konflate')
     apps/auth/gateway.ks.yaml                   -> None (namespace plumbing)
+    apps/jellyfin/hr.yaml                       -> ('?', 'jellyfin') (no namespace level)
     """
     parts = path.split("/")[:-1]  # directories only
-    if HR_RE.search(path) and parts and parts[-1] == "app":
+    is_ks = KS_RE.search(path)
+    while not is_ks and parts and parts[-1] in NOISE:
         parts = parts[:-1]
     if not parts or parts[-1] in NOISE or parts[-1].startswith("."):
         return None
     app = parts[-1]
-    genre = next((p for p in reversed(parts[:-1]) if p not in NOISE and not p.startswith(".")), None)
-    if genre is None:
+    # "default" is never an app, but it is a namespace people do deploy to
+    genre = next((p for p in reversed(parts[:-1])
+                  if (p == "default" or p not in NOISE) and not p.startswith(".")), None)
+    if genre is None and is_ks:
         stem = path.rsplit("/", 1)[-1].split(".")[0]
-        if KS_RE.search(path) and len(parts) >= 2 and parts[-2] == "apps" and stem in NS_LEVEL_APP_STEMS:
-            return app, app
+        return (app, app) if len(parts) >= 2 and parts[-2] == "apps" and stem in NS_LEVEL_APP_STEMS else None
+    return genre or "?", app
+
+
+@functools.lru_cache(maxsize=50_000)
+def clue(path: str) -> tuple[str, tuple[str, ...], tuple[str, str]] | None:
+    """What a file says about the apps in the repo, from its path alone: (kind, folder, (its folder's
+    name, its own name)).
+
+    ks        a Flux Kustomization, in the app's folder
+    release   a HelmRelease, in the app's folder
+    workload  a chart, a Deployment... or <app>/<app>.yaml, in the app's folder
+    sibling   <app>/<app>-something.yaml: weaker, <namespace>/<namespace>-pvc.yaml looks the same
+    plain     any other manifest: <namespace>/<app>.yaml may be a Kustomization, see overlays()
+    """
+    *dirs, name = path.split("/")
+    if not dirs or not name.endswith((".yaml", ".yml")) or any(d.startswith(".") or d == "archive" for d in dirs):
         return None
-    return genre, app
+    stem = name.rsplit(".", 1)[0]
+    here, home = (dirs[-1], stem), tuple(dirs)
+    if KS_RE.search(path):
+        return "ks", home, here
+    if any(d in NOT_DEPLOYED for d in dirs):
+        return None
+    while home and home[-1] in NOISE:
+        home = home[:-1]
+    if not home:
+        return None
+    if RELEASE_RE.match(name):
+        return "release", home, here
+    if WORKLOAD_RE.match(name):
+        return "workload", home, here
+    if stem in home and stem not in NOISE:
+        return "workload", home[:len(home) - home[::-1].index(stem)], here
+    if stem.startswith(home[-1] + "-") or home[-1].startswith(stem + "-"):
+        return "sibling", home, here
+    return "plain", home, here
 
 
-def layout(files: list[str]) -> tuple[bool, bool]:
-    """How a repo declares its apps: (uses ks.yaml, keeps them under an apps/ folder)."""
-    ks = [f for f in files if KS_RE.search(f)]
-    return bool(ks), any("apps" in f.split("/")[:-1] for f in ks)
+@functools.lru_cache(maxsize=50_000)
+def upwards(folder: tuple[str, ...]) -> tuple[tuple[str, ...], ...]:
+    """The folder and every folder above it."""
+    return tuple(folder[:i] for i in range(1, len(folder) + 1))
 
 
-def apps_in(files: list[str], how: tuple[bool, bool]) -> set[tuple[str, str]]:
-    uses_ks, apps_dir = how
-    if uses_ks:
-        # Under an apps/ folder when the repo has one: cluster-level Kustomizations
-        # (cluster-apps.ks.yaml, bootstrap/, terraforms/) are not apps.
-        picked = [f for f in files if KS_RE.search(f) and (not apps_dir or "apps" in f.split("/")[:-1])]
-    else:
-        # HelmReleases only as a fallback: next to ks.yaml they are sub-charts (crds, control-plane...)
-        picked = [f for f in files if HR_RE.search(f)]
-    return {a for a in map(app_of, picked) if a}
+def inside(folder: tuple[str, ...], folders: set[tuple[str, ...]]) -> bool:
+    return not folders.isdisjoint(upwards(folder))
 
 
-def tree(repo: str, rev: str) -> list[str]:
-    return git(repo, "ls-tree", "-r", "--name-only", rev).splitlines() if rev else []
+def overlays(files: set[tuple[str, str]], folders: set[tuple[str, ...]]) -> set[tuple[str, str]]:
+    """Apps declared by a flat Kustomization per cluster, apps/main/media/jellyfin.yaml, that
+    points at the shared folder apps/base/media/jellyfin/."""
+    pairs = {f[i - 1:i + 1] for f in folders for i in range(1, len(f))}
+    return {(ns, app) for ns, app in files & pairs if app not in NOISE and (ns == "default" or ns not in NOISE)}
+
+
+def evidence(files) -> list[set[tuple[str, str]]]:
+    """Apps a tree declares as (genre, app), one set per kind of clue, best first. Each kind only
+    looks outside the folders of the apps the better ones found: what's inside is part of those apps."""
+    clues = [(f, *c) for f in files if (c := clue(f))]
+    ks = [(f, d) for f, kind, d, _ in clues if kind == "ks"]
+    # Under an apps/ folder when the repo has one: cluster-level Kustomizations
+    # (cluster-apps.ks.yaml, bootstrap/, terraforms/) are not apps.
+    if any("apps" in d for _, d in ks):
+        ks = [(f, d) for f, d in ks if "apps" in d]
+    by_ks = {d: a for f, d in ks if (a := app_of(f))}
+    done = set(by_ks)
+    rest = [(kind, d, here) for _, kind, d, here in clues if kind != "ks" and not inside(d, done)]
+
+    def apps(*kinds: str) -> set[tuple[str, str]]:
+        sure = {d for kind, d, _ in rest if kind in kinds and kind != "sibling" and not inside(d, done)}
+        parents = {up for d in sure for up in upwards(d)[:-1]}
+        siblings = {d for kind, d, _ in rest if kind in kinds and kind == "sibling" and not inside(d, done)}
+        found = sure | siblings - parents
+        found = {d for d in found if not inside(d[:-1], found)}
+        done.update(found)
+        return {a for d in found if (a := app_of("/".join(d) + "/hr.yaml"))}
+
+    flat = overlays({here for _, _, here in rest}, {d for _, _, d, _ in clues})
+    return [set(by_ks.values()), apps("release") | flat, apps("workload", "sibling")]
+
+
+def weigh(found: list[set[tuple[str, str]]]) -> set[tuple[str, str]]:
+    """The apps to believe out of evidence(). Repos mix conventions, above all halfway through a
+    move, so every kind of clue counts, but only when it adds a fair share of apps: a few
+    HelmReleases next to many ks.yaml files are sub-charts and shared bases."""
+    ks, releases, workloads = found
+    apps = set(ks)
+    for more in (releases, workloads):
+        names = {a for _, a in apps}
+        if 4 * len({a for _, a in more} - names) >= len(names):
+            apps |= more
+    # Loose charts or Deployments alone don't tell a home-ops repo from any other one
+    return apps if ks or releases or len(workloads) >= 5 else set()
+
+
+def apps_in(files) -> set[tuple[str, str]]:
+    """The apps a tree deploys, as (genre, app)."""
+    return weigh(evidence(files))
+
+
+def tree(repo: str, rev: str) -> dict[str, str]:
+    """Path -> blob id. The ids come from the tree itself, no blob is read."""
+    rows = (row.split("\t", 1) for row in git(repo, "ls-tree", "-r", rev).splitlines()) if rev else ()
+    return {path: meta.split()[2] for meta, path in rows}
 
 
 def apps_at(repo: str, rev: str) -> set[tuple[str, str]]:
-    files = tree(repo, rev)
-    return apps_in(files, layout(files))
+    return apps_in(tree(repo, rev))
+
+
+def same_name(a: str, b: str) -> bool:
+    """mcp-flux / flux-mcp, gatus / gatus-sidecar, cloudflared / cloudflare-tunnel, jellyseerr / seerr:
+    one name's words all show up in the other. Sharing only a word like "operator" doesn't count."""
+    if a.replace("-", "") == b.replace("-", ""):
+        return True
+    few, many = sorted((set(a.split("-")), set(b.split("-"))), key=len)
+
+    def alike(p: str, q: str) -> bool:
+        short, long = sorted((p, q), key=len)
+        if len(short) < 5 or short in GENERIC:
+            return p == q
+        extra = len(long) - len(short)  # 3+ letters: ollama is not llama
+        return long.startswith(short) and extra <= 1 or (
+            len(few) == len(many) and extra >= 3 and (long.startswith(short) or long.endswith(short)))
+
+    return bool(few - GENERIC) and all(any(alike(p, q) for q in many) for p in few)
+
+
+def renames(gone: set[str], came: set[str], commit: dict, live: dict[str, str]) -> dict[str, str]:
+    """Which of the apps that left in a commit are the ones that arrived in it, under a new name.
+
+    Two signs, both free on a blobless clone: the names say the same thing, or most of the old
+    folder's files show up unchanged (same blob id) in the new one. Files other apps also have, like
+    a stock kustomization.yaml, prove nothing. Replacing plex with jellyfin shows neither."""
+    def files(app: str, status: str) -> list[str]:
+        return [blob for s, path, blob in commit["changes"] if s == status and app in path.split("/")]
+
+    pairs = []
+    for new in came:
+        added = set(files(new, "A"))
+        stock = {b for path, b in live.items() if new not in path.split("/")}
+        for old in gone:
+            had = [b for b in files(old, "D") if b not in stock]
+            kept = sum(b in added for b in had)
+            share = kept / len(had) if had else 0
+            if same_name(old, new) or kept >= 2 and share >= 0.6:
+                x, y = set(old.split("-")), set(new.split("-"))
+                pairs.append((share + same_name(old, new) + len(x & y) / len(x | y), old, new))
+    if not pairs and len(gone) == len(came) == 1 and RENAME_RE.search(commit["subject"]):
+        return dict(zip(gone, came))
+    out: dict[str, str] = {}
+    pairs.sort(reverse=True)
+    for merge in (False, True):  # one new name each, then let what's left join (foo-a + foo-b -> foo)
+        for _, old, new in pairs:
+            if old not in out and (merge or new not in out.values()):
+                out[old] = new
+    return out
+
+
+def replay(start: dict[str, str], commits: list[dict]) -> tuple[set[tuple[str, str]], dict[str, str]]:
+    """Walk the year from the start tree: every (genre, app) seen, and {old name: latest name}."""
+    live, found, renamed = dict(start), evidence(start), {}
+    seen = weigh(found)
+    before = {a for apps in found for _, a in apps}
+    for c in reversed(commits):
+        moved = False
+        for status, path, blob in c["changes"]:
+            if status == "D":
+                moved |= live.pop(path, None) is not None
+            elif status == "A" or path in live:
+                moved |= path not in live
+                live[path] = blob
+        if not moved:
+            continue
+        found = evidence(live)
+        seen |= weigh(found)
+        # Every clue here, not just the ones weigh() believes: halfway through a move the app's
+        # new folder may be one of the few that already use the new layout.
+        now = {a for apps in found for _, a in apps}
+        if before - now and now - before:
+            for old, new in renames(before - now, now - before, c, live).items():
+                renamed = {k: new if v == old else v for k, v in renamed.items() if k != new} | {old: new}
+        before = now
+    return seen, renamed
+
+
+def readable(start_files, start: set[tuple[str, str]], end_files, end: set[tuple[str, str]],
+             during: set[tuple[str, str]]) -> bool:
+    """False when we'd be guessing: no apps at the end, plenty of manifests but no apps at the start,
+    or more than a few "removed" apps whose name is still a folder or a file at the end: they moved
+    to a layout we don't know."""
+    if not end or not start and sum(f.endswith("/kustomization.yaml") for f in start_files) >= 10:
+        return False
+    paths = [f.split("/") for f in end_files if not f.startswith(".") and "/." not in f]
+    here = {p for *dirs, name in paths for p in (*dirs, name.split(".")[0])}
+    apps = {a for _, a in end}
+    moved = len(({a for _, a in start | during} - apps) & here)
+    return moved < 5 or 2 * moved <= len(apps)
 
 
 def canonical_apps(names: set[str]) -> dict[str, str]:
@@ -145,16 +331,21 @@ def canonical_authors(commits: list[dict]) -> None:
 def read_commits(repo: str, year: int) -> list[dict]:
     since, until = f"{year}-01-01T00:00:00", f"{year + 1}-01-01T00:00:00"
     # --no-renames matters: rename detection needs blobs, which a blobless clone
-    # would fetch lazily one by one.
+    # would fetch lazily one by one. --raw has the blob ids, which is enough for renames().
     log = git(repo, "log", f"--since={since}", f"--until={until}", "--no-merges", "--no-renames",
-              "--format=\x1e%H\x1f%an\x1f%ae\x1f%aI\x1f%s", "--name-only", timeout=300)
+              "--format=\x1e%H\x1f%an\x1f%ae\x1f%aI\x1f%s", "--raw", "--no-abbrev", timeout=300)
     commits = []
     for chunk in log.split("\x1e")[1:]:
-        head, *files = chunk.strip("\n").split("\n")
+        head, *rows = chunk.strip("\n").split("\n")
+        changes = []
+        for row in filter(None, rows):  # ":100644 100644 <old blob> <new blob> M\t<path>"
+            meta, path = row.split("\t", 1)
+            _, _, old, new, status = meta.split()
+            changes.append((status, path, old if status == "D" else new))
         sha, author, email, date, subject = head.split("\x1f", 4)
         bot = is_bot(author)
         commits.append(dict(sha=sha, author=author.strip(), date=dt.datetime.fromisoformat(date),
-                            subject=subject, files=[f for f in files if f], bot=bot,
+                            subject=subject, changes=changes, bot=bot,
                             ai=not bot and is_ai(author, email)))
     canonical_authors(commits)
     return commits
@@ -189,10 +380,12 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     commits = read_commits(repo, year)
     start_files = tree(repo, rev_before(repo, f"{year}-01-01T00:00:00"))
     end_files = tree(repo, rev_before(repo, f"{year + 1}-01-01T00:00:00"))
-    how = layout(end_files) if end_files else layout(start_files)
-    start, end = apps_in(start_files, how), apps_in(end_files, how)
-    # Apps that came and went during the year only show up in the commits that added or removed them.
-    during = apps_in(sorted({f for c in commits for f in c["files"]}), how)
+    start, end = apps_in(start_files), apps_in(end_files)
+    # Apps that came and went during the year only show up on the way.
+    during, renamed = replay(start_files, commits)
+    known = readable(start_files, start, end_files, end, during)
+    if not known:
+        start, end, during, renamed = set(), set(), set(), {}
 
     bots = [c for c in commits if c["bot"]]
     ais = [c for c in commits if c["ai"]]
@@ -211,30 +404,53 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
     weekend = sum(1 for c in mine if c["date"].weekday() >= 5)
     office = sum(1 for c in mine if c["date"].weekday() < 5 and 9 <= c["date"].hour < 18)
 
-    # Apps touched per commit, matched by name so layout changes don't break it
     # A Kustomization nested inside another app's folder (apps/media/jellyfin/exporter/) is part of it.
-    deployed = {a for _, a in start | end | during}
-    start, end, during = ({(ns, a) for ns, a in group if ns == a or ns not in deployed} for group in (start, end, during))
+    # Not so in a namespace named after its main app (cert-manager/cert-manager, cert-manager/trust-manager).
+    where = {a: ns for ns, a in [*sorted(during), *sorted(start), *sorted(end)] if ns != a}
+
+    def outer(ns: str, app: str) -> tuple[str, str]:
+        path = {app}
+        while ns in where and ns not in path:
+            path.add(ns)
+            ns, app = where[ns], ns
+        return ns, app
+
+    start, end, during = ({outer(ns, a) for ns, a in group} for group in (start, end, during))
     canon = canonical_apps({a for _, a in start | end | during})
+    still = {a for _, a in end}
+
+    def final(name: str) -> str:
+        """The app's name by the end of the year."""
+        name, was = canon[name], set()
+        while name not in still and name not in was and (new := renamed.get(name)) in canon:
+            was.add(name)
+            if canon[new] == name:  # grafana -> grafana-operator, which would fold back into it
+                return new if sum(canon.get(a) == name for a in still) == 1 else name
+            name = canon[new]
+        return name
+
+    canon = {a: final(a) for a in canon}
+    # Commits are matched to apps by name so layout changes don't break it
+    homes = {(ns, a) for ns, a in start | end | during if a in canon}
     start = {(ns, canon[a]) for ns, a in start if a in canon}
     end = {(ns, canon[a]) for ns, a in end if a in canon}
     during = {(ns, canon[a]) for ns, a in during if a in canon}
-    app_names = set(canon)
     ns_of = {}
-    for ns, a in [*during, *start, *end]:  # later wins: where it lives now, else where it was
+    for ns, a in [*sorted(during), *sorted(start), *sorted(end)]:  # later wins: where it lives now, else where it was
         ns_of[a] = ns
     touched_you, touched_bot, genre = collections.Counter(), collections.Counter(), collections.Counter()
     for c in commits:
         seen = set()
-        for f in c["files"]:
-            parts = f.split("/")
-            if parts[0].startswith("."):
+        for _, path, _ in c["changes"]:
+            parts = path.split("/")
+            if any(p.startswith(".") for p in parts[:-1]):
                 continue
-            for p in parts[:-1]:
-                if p in app_names:
-                    seen.add(canon[p])
+            parts[-1] = parts[-1].split(".")[0]  # apps/main/media/jellyfin.yaml
+            for p, sub in zip(parts, parts[1:]):
+                if (p, sub) in homes or p in canon:
+                    seen.add(canon[sub if (p, sub) in homes else p])
                     break
-        for app in seen:
+        for app in sorted(seen):
             if c["bot"]:
                 touched_bot[app] += 1
             elif c["author"] == you:
@@ -277,13 +493,13 @@ def report(repo: str, year: int, name: str | None = None) -> dict:
         "top_artists": [{"name": a, "commits": n, "bot": is_bot(a), "ai": a in ai_names}
                         for a, n in authors.most_common(5)],
         "top_artist_is_bot": bool(top_artist[0]) and (is_bot(top_artist[0]) or top_artist[0] in ai_names),
-        "top_genres": [{"name": g, "commits": n} for g, n in genre.most_common(5) if g != "?"],
+        "top_genres": [{"name": g, "commits": n} for g, n in genre.most_common() if g != "?"][:5],
         "on_repeat": [{"app": a, "commits": n} for a, n in touched_you.most_common(6)],
         "most_bumped": [{"app": a, "commits": n} for a, n in touched_bot.most_common(5)],
         "top_deps": [{"name": d, "updates": n} for d, n in deps.most_common(5)],
         "apps": {"start": len(start_names), "end": len(end_names), "tried": len(tried), "survivors": len(kept),
                  "new": len(new), "removed": len(gone), "rebuilt": rebuilt,
-                 "new_sample": new[:24], "removed_sample": gone[:24]},
+                 "new_sample": new[:24], "removed_sample": gone[:24]} if known else None,
         "night_owl": {"commits": len(night), "pct": pct(len(night)),
                       "latest": {"time": latest_night["date"].strftime("%H:%M"),
                                  "date": latest_night["date"].strftime("%-d %b"),

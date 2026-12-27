@@ -2,10 +2,10 @@
   "schema": 1,
   "repo": "mirceanton/home-ops",
   "year": 2026,
-  "generated_at": "2026-12-27T14:49:10+00:00",
+  "generated_at": "2026-12-27T15:39:31+00:00",
   "totals": {
-    "commits": 4857,
-    "bot_commits": 3338,
+    "commits": 4858,
+    "bot_commits": 3339,
     "ai_commits": 0,
     "human_commits": 1519,
     "bot_share": 69,
@@ -20,7 +20,7 @@
   "top_artists": [
     {
       "name": "mr-borboto[bot]",
-      "commits": 3338,
+      "commits": 3339,
       "bot": true,
       "ai": false
     },
@@ -35,7 +35,7 @@
   "top_genres": [
     {
       "name": "ai",
-      "commits": 417
+      "commits": 403
     },
     {
       "name": "downloads",
@@ -43,15 +43,15 @@
     },
     {
       "name": "media",
-      "commits": 324
+      "commits": 316
     },
     {
       "name": "monitoring-system",
-      "commits": 264
+      "commits": 265
     },
     {
-      "name": "network-system",
-      "commits": 143
+      "name": "youtube",
+      "commits": 142
     }
   ],
   "on_repeat": [
@@ -91,7 +91,7 @@
     },
     {
       "app": "hermes",
-      "commits": 134
+      "commits": 135
     },
     {
       "app": "modelhub",
@@ -125,12 +125,12 @@
     }
   ],
   "apps": {
-    "start": 7,
-    "end": 86,
+    "start": 9,
+    "end": 87,
     "tried": 176,
     "survivors": 2,
-    "new": 84,
-    "removed": 90,
+    "new": 85,
+    "removed": 89,
     "rebuilt": true,
     "new_sample": [
       "agentgateway",
@@ -179,10 +179,10 @@
       "nvidia",
       "arr-hub",
       "whisper",
+      "actions-controller",
       "dagu",
       "speedtest-exporter",
-      "buildkit",
-      "descheduler"
+      "buildkit"
     ]
   },
   "night_owl": {

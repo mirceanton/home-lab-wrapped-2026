@@ -10,11 +10,12 @@ See `fixtures/*.json` for real examples.
 | `you.name / commits / active_days / longest_streak` | "you" = the human (not bot, not AI agent) with the most commits; spellings differing only by case are merged | intro, streak |
 | `top_artists[] {name, commits, bot, ai}` | top 5 authors, bots and AI agents included | top artist |
 | `top_artist_is_bot` | true when a bot or AI agent out-committed every human | "your top artist wasn't you" |
-| `top_genres[] {name, commits}` | your commits per namespace folder | top genres |
+| `top_genres[] {name, commits}` | your commits per namespace folder; empty when the repo has no namespace level | top genres |
 | `on_repeat[] {app, commits}` | apps you touched most | on repeat |
 | `most_bumped[] {app, commits}` | apps bots touched most | bot's favourites |
 | `top_deps[] {name, updates}` | names from bot commit subjects ("update X") | most played by the bot |
-| `apps.start / end / tried / survivors / new / removed` | app counts: `start` / `end` on 1 Jan and 31 Dec, `tried` = every app present at any point in the year (including ones added and removed mid-year, found in the year's commits), `new` = in `end` but not `start`, `removed` = tried but gone by 31 Dec. Apps are ks.yaml dirs under `apps/` (helmrelease.yaml dirs only when there are no ks.yaml), one per name; `*-crds` and namespace wrappers (`*-system`) dropped, a Kustomization nested in another app's folder is part of that app, and `foo-*` satellites (`foo-operator`, `foo-keys`...) fold into `foo` when it is deployed | new releases / skipped tracks |
+| `apps` | `null` when we can't read the repo's layout (no Kubernetes apps found, or most of them moved somewhere we can't follow). `on_repeat`, `most_bumped` and `top_genres` are empty then, and the player skips all four cards | |
+| `apps.start / end / tried / survivors / new / removed` | app counts: `start` / `end` on 1 Jan and 31 Dec, `tried` = every app present at any point in the year (the year is replayed commit by commit), `new` = in `end` but not `start`, `removed` = tried but gone by 31 Dec. An app is a folder with a ks.yaml (under `apps/` when there is one), a HelmRelease, or failing those a chart, a plain workload or `<app>/<app>.yaml`; one per name, wherever it lives, so moving it is neither new nor removed. `*-crds` and namespace wrappers (`*-system`) are dropped, what's nested in another app's folder is part of that app, and `foo-*` satellites (`foo-operator`, `foo-keys`...) fold into `foo` when it is deployed. A renamed app is one app under its newest name: it left in the same commit a similar one arrived, with the same words in its name (`mcp-flux` / `flux-mcp`, `jellyseerr` / `seerr`) or most of its files unchanged. Replacing plex with jellyfin is a removal | new releases / skipped tracks |
 | `apps.rebuilt` | fewer than 30% of today's apps existed on 1 Jan, so treat "new" as "rebuilt" | "you rebuilt everything" |
 | `apps.new_sample[] / removed_sample[]` | up to 24 names each; removed ones sorted by your commits on them, most first | logo walls, DELETED stamps on on-repeat |
 | `night_owl.commits / pct / latest {time,date,subject}` | your commits 00:00 to 04:59 author-local time | night owl |
@@ -23,7 +24,7 @@ See `fixtures/*.json` for real examples.
 | `weekend_pct` | share of your commits on Sat/Sun | |
 | `personality {name, why}` | Night Owl SRE / Delegator / Weekend Warrior / Nine-to-Fiver / Tinkerer | listening personality |
 
-Nullable: `you.name`, `night_owl.latest`, `peak`, `peak_hour`, `busiest_month` (empty year).
+Nullable: `apps`, `you.name`, `night_owl.latest`, `peak`, `peak_hour`, `busiest_month` (empty year, except `apps`).
 
 ## Optional `ai` block
 
