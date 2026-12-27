@@ -4,7 +4,8 @@ import subprocess
 
 import pytest
 
-from wrapped.engine import app_of, apps_in, canonical_apps, is_ai, is_bot, longest_streak, report, same_name
+from wrapped.catalogue import app_of, apps_in, canonical_apps, same_name
+from wrapped.engine import is_ai, is_bot, longest_streak, report
 
 
 @pytest.mark.parametrize("path,expected", [

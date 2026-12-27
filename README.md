@@ -12,7 +12,8 @@ browser ──> web (static player) ──> api ──XADD──> Dragonfly stre
 ```
 
 - **engine** (`src/wrapped/engine.py`): git-only stats. Works on a bare, blobless clone
-  (`git clone --bare --filter=blob:none`), so a big home-ops repo costs ~2 s and ~40 MB.
+  (`git clone --bare --filter=blob:none`), so a big home-ops repo costs ~2 s and ~40 MB. Which apps
+  the repo runs, and which came, stayed and left, is worked out from paths alone in `src/wrapped/catalogue.py`.
 - **queue** (`src/wrapped/queue.py`): Redis Streams on Dragonfly, `wrapped:jobs` (group `workers`) and
   `wrapped:renders` (group `renderers`), under the same rules. Finished entries are deleted, so the stream length is
   the backlog KEDA scales on. A failed job is tried again a little later: 3 attempts for a Wrapped, 2 for a render
