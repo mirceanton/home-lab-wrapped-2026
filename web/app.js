@@ -307,7 +307,7 @@ function showCard(target) {
   const gsap = window.gsap;
   const animated = Boolean(gsap) && !motion.matches;
   const wipe = animated && player.dataset.theme && target !== index
-    ? transition(gsap, player, cards[target].theme) : null;
+    ? transition(gsap, player, cards[target]) : null;
   index = target;
   elapsed = 0;
   const card = cards[index];
